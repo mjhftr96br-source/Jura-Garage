@@ -1223,9 +1223,9 @@ const ILL = {
 
 /* ---------- Fallabfrage: Gruppen nach Reihen (KLK, UKK, Klausurenwerkstatt, Klausurenbesprechung) ---------- */
 // Ein Fall erscheint erst, wenn die Lösung da ist (fall.loesung === false → wird gar nicht geladen).
-// In „Aktuell“ je Reihe: die aktuelle Klausur + alle der letzten 4 Wochen (KLK: die letzten 4 Nummern davor, eine Klausur pro Woche).
+// In „Aktuell“ je Reihe: die aktuelle Klausur + die vorherigen, insgesamt höchstens FALL_MAX Fälle (KLK nach Nummer, sonst nach Datum).
 // Danach bleiben die Fälle in der App (Bibliothek-Reiter der Reihe, normales Pensum).
-const FALL_TAGE = 28;
+const FALL_MAX = 10;
 const REIHEN = ["KLK","UKK","Klausurenwerkstatt","Klausurenbesprechung"];
 const REIHE_TXT = {KLK:"KLK", UKK:"UKK", Klausurenwerkstatt:"Klausurenwerkstatt", Klausurenbesprechung:"Klausurenbesprechung Julius & Lukas"};
 const REIHE_INFO = {KLK:"Hemmer-Klausurenkurs, eine Klausur pro Woche", UKK:"Uni-Klausurenkurs", Klausurenwerkstatt:"Klausurenwerkstatt", Klausurenbesprechung:"Klausurenbesprechung mit Julius und Lukas"};
@@ -1256,12 +1256,9 @@ function fallGroups(){
   return [...m.values()].sort((a,b)=> a.reihe==="KLK"&&b.reihe==="KLK" ? b.nr-a.nr : (b.datum||"").localeCompare(a.datum||"") || b.nr-a.nr);
 }
 function reiheGroups(r){ return fallGroups().filter(g=>g.reihe===r); }
-// aktuell = neueste Klausur der Reihe; dazu die der letzten 4 Wochen
+// aktuell = neueste Klausur der Reihe; dazu die vorherigen bis zu insgesamt FALL_MAX Fällen
 function fallAktuell(r){
-  const gs = reiheGroups(r); if(!gs.length) return [];
-  if(r==="KLK"){ const top = gs[0].nr; return gs.filter(g=>g.nr >= top-4); }
-  const grenze = addDays(today(), -FALL_TAGE);
-  return gs.filter((g,i)=> i===0 || (g.datum && g.datum >= grenze));
+  return reiheGroups(r).slice(0, FALL_MAX);
 }
 const fallAge = g => g.datum ? diffDays(g.datum, today()) : 0;
 const fallLabel = g => g.reihe==="KLK" ? "K"+g.nr : g.datum ? toDate(g.datum).toLocaleDateString("de-DE",{day:"numeric",month:"short",year:"numeric"}) : (g.fall.name||"");
