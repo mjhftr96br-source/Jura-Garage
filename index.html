@@ -231,6 +231,7 @@ ol.schema .sh{font-weight:inherit}ol.schema ul.sub{list-style:none;margin:3px 0 
 .answer{margin-top:22px;padding-top:20px;position:relative}
 .answer::before{content:"";position:absolute;left:0;right:0;top:0;height:8px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='8' viewBox='0 0 40 8'%3E%3Cpath d='M0 4 Q10 0 20 4 T40 4' fill='none' stroke='%23C9B996' stroke-width='1.4'/%3E%3C/svg%3E") repeat-x;opacity:.9}
 .margin-norms{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}
+.searchnorms{margin:14px 0 4px}.searchnorms h3{margin-top:6px}
 .links-line{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:16px}
 .lchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;font:600 12.5px/1.2 var(--sans);color:var(--tc);background:color-mix(in srgb,var(--tc) 14%,transparent);padding:6px 10px;border-radius:999px;text-decoration:none;cursor:pointer}
 .lchip .dot{width:7px;height:7px;border-radius:50%;background:var(--tc);flex:none}
@@ -478,7 +479,6 @@ mark.own-m{background:color-mix(in srgb,#F2D53C 55%,transparent);color:inherit;b
       <a href="#aktuell">Aktuell</a>
       <a href="#suche">Suche</a>
       <a href="#bibliothek">Bibliothek</a>
-      <a href="#normen">Normen</a>
       <a href="#problemkarten" title="Problemkarten">Problemkarten</a>
       <a href="#pruefung">Prüfung</a>
       <a href="#statistik">Statistik</a>
@@ -575,7 +575,7 @@ const LS_KEY = "examenskartei-v1";
 function lsLoad(){
   try{ const raw = localStorage.getItem(LS_KEY); if(!raw) return;
     const d = JSON.parse(raw);
-    (d.items||[]).forEach(it=>{ if(!ohneLoesung(it)) S.items.set(it.id,it); });
+    (d.items||[]).forEach(it=>{ if(!ohneLoesung(it)) S.items.set(it.id,normItem(it)); });
     Object.entries(d.progress||{}).forEach(([k,v])=>S.progress.set(k,v));
     Object.assign(S.settings, d.settings||{}); S.log = d.log||{days:{}};
   }catch(e){}
@@ -653,7 +653,7 @@ let lastLoad = 0;
 async function loadAll(){
   let sessMeta = null;
   const [items, prog, meta] = await Promise.all([fetchAll("items"), fetchAll("progress"), fetchAll("meta")]);
-  S.items = new Map(items.filter(r=>!ohneLoesung(r.data)).map(r=>[r.id, Object.assign({}, r.data, {id:r.id})]));
+  S.items = new Map(items.filter(r=>!ohneLoesung(r.data)).map(r=>[r.id, normItem(Object.assign({}, r.data, {id:r.id}))]));
   S.progress = new Map(prog.map(r=>[r.id, r.data]));
   meta.forEach(r=>{
     if(r.key==="settings") Object.assign(S.settings, r.data||{});
@@ -675,7 +675,7 @@ function subscribe(){
         const n = p.new || {}, o = p.old || {};
         if(p.eventType==="DELETE"){ if(t==="items") S.items.delete(o.id); if(t==="progress") S.progress.delete(o.id); later(); return; }
         if(n.user_id && n.user_id!==S.user.id) return;
-        if(t==="items"){ if(ohneLoesung(n.data)) S.items.delete(n.id); else S.items.set(n.id, Object.assign({}, n.data, {id:n.id})); }
+        if(t==="items"){ if(ohneLoesung(n.data)) S.items.delete(n.id); else S.items.set(n.id, normItem(Object.assign({}, n.data, {id:n.id}))); }
         else if(t==="progress"){ const w = progWritten.get(n.id); if(w && n.updated_at && Date.parse(n.updated_at) < Date.parse(w)) return; S.progress.set(n.id, n.data); }
         else if(n.key==="settings") Object.assign(S.settings, n.data||{});
         else if(n.key==="session"){ if(!session) loadSavedSess(n.data); }
@@ -908,6 +908,14 @@ function fmtIvl(n){ return n===1 ? "morgen" : n===7 ? "in 1 Woche" : n<=45 ? "in
 /* ---------- Hilfsfunktionen Einträge ---------- */
 const titleOf = it => it.type==="card" ? it.front : it.type==="def" ? it.term : it.title;
 const stepsText = it => (it.steps||[]).map(x=>x.replace(/^\s+/,"")).join(" ");
+/* Listenfelder (kern, gliederung, steps, merkmale …) können aus Importen als Text kommen: hier in Listen umwandeln */
+function asList(v){
+  if(Array.isArray(v)) return v;
+  if(v==null || v==="") return [];
+  if(typeof v==="string"){ const t = v.trim(); if(t.startsWith("[")){ try{ const a = JSON.parse(t); if(Array.isArray(a)) return a.map(String); }catch(e){} } return t.split(/\n+/).map(x=>x.trim()).filter(Boolean); }
+  return [String(v)];
+}
+function normItem(it){ for(const k of ["kern","gliederung","steps","merkmale","norms","tags","links"]) if(it[k]!=null && !Array.isArray(it[k])) it[k] = asList(it[k]); if(it.problems!=null && !Array.isArray(it.problems)) it.problems = []; return it; }
 function bodyText(it){
   if(it.type==="card") return it.back||"";
   if(it.type==="def") return it.definition||"";
@@ -1103,7 +1111,7 @@ function go(h){ if(location.hash.slice(1)===h) render(); else location.hash = h;
 window.addEventListener("hashchange", ()=>{ editing = editNext; editNext = null; draftLinksInit = false; render(); window.scrollTo(0,0); });
 let editNext = null, backToSession = false;
 function setNav(r){
-  const base = r.startsWith("e-") ? "bibliothek" : r.startsWith("n-") ? "normen" : r==="lernen" ? (session&&session.exam?"pruefung":"aktuell") : r==="neu" ? "bibliothek" : r;
+  const base = r.startsWith("e-") ? "bibliothek" : r.startsWith("n-") ? "suche" : r==="lernen" ? (session&&session.exam?"pruefung":"aktuell") : r==="neu" ? "bibliothek" : r;
   document.querySelectorAll("#tabs a").forEach(a=>{ if(a.getAttribute("href")==="#"+base) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
 }
 function render(){
@@ -1114,7 +1122,7 @@ function render(){
   if(r==="aktuell") M.innerHTML = vAktuell();
   else if(r==="suche") { M.innerHTML = vSuche(); const i=$("#bigq"); i.value = searchQ; i.focus(); runSearch(); }
   else if(r==="bibliothek") M.innerHTML = vBib();
-  else if(r==="normen") M.innerHTML = vNormen();
+  else if(r==="normen") { location.replace("#suche"); return; }
   else if(r==="problemkarten") M.innerHTML = vProblem();
   else if(r==="pruefung") M.innerHTML = vPruefung();
   else if(r==="statistik") M.innerHTML = vStats();
@@ -1301,7 +1309,7 @@ function vAktuell(){
   </section>`;
 
   // 2) Tagesabfrage
-  const taDates = [...new Set(all.filter(i=>i.tagesabfrage).map(i=>i.tagesabfrage))].sort().reverse();
+  const taDates = [...new Set(all.filter(i=>i.tagesabfrage && i.tagesabfrage<=today()).map(i=>i.tagesabfrage))].sort().reverse(); // künftige Tage erst an ihrem Tag zeigen
   const taCount = d => all.filter(i=>i.tagesabfrage===d).length;
   const taNew = d => all.filter(i=>i.tagesabfrage===d && isNew(i)).length;
   const taOpen = d => all.filter(i=>i.tagesabfrage===d && taPending(i)).length;
@@ -1482,7 +1490,7 @@ function sheet(it, revealed, study){
   }).join("") ;
   const gInfo = "";
   const sketch = it.type==="case" ? sketchBox(it, revealed) : "";
-  return `<article class="sheet t-${it.type}">${meta}${q}${!revealed?norms:""}${write}${verdictHtml}${sketch}
+  return `<article class="sheet t-${it.type}">${meta}${q}${write}${verdictHtml}${sketch}
     ${revealed ? `<div class="answer">${it.type==="case"?'<h3 style="margin-top:0">Lösung</h3>':""}${a}</div>${mnemoBox(it)}${norms}<div class="grades">${gradeBtns}</div>${gInfo}${linkedLine(it)}`
       : it.type==="case" ? "" : `<div class="reveal"><button class="btn primary big" data-act="reveal">Antwort zeigen <kbd style="margin-left:6px">Leertaste</kbd></button></div>`}
   </article>`;
@@ -1724,17 +1732,19 @@ async function sendChat(id, text){
 let searchQ = "";
 function vSuche(){
   return `<h1>Suche</h1>
-    <input id="bigq" class="bigsearch" type="search" placeholder="z. B. Außenbereich, Art. 3 GG, Störer" aria-label="Suchbegriff">
+    <input id="bigq" class="bigsearch" type="search" placeholder="Stichwort oder Norm, z. B. Außenbereich, Art. 3 GG, § 35 BauGB" aria-label="Suchbegriff">
     <div id="results"></div>`;
 }
 function runSearch(){
   const box = $("#results"); if(!box) return;
   const toks = fold(searchQ).split(/\s+/).filter(Boolean);
-  if(!toks.length){ box.innerHTML = `${tagCloud()}`; return; }
+  if(!toks.length){ box.innerHTML = `${tagCloud()}<h2>Normen</h2>${normOverview()}`; return; }
+  const nHits = normOverview(toks);
   const hits = [...S.items.values()].filter(it=>{ const h = hay(it); return toks.every(t=>h.includes(t)); })
     .sort((a,b)=>{ const ta=fold(titleOf(a)), tb=fold(titleOf(b)); const sa=toks.some(t=>ta.includes(t))?1:0, sb=toks.some(t=>tb.includes(t))?1:0; return sb-sa || tierOf(a)-tierOf(b); });
+  if(!hits.length && nHits){ box.innerHTML = `<h2 style="margin-top:18px">Normen</h2>${nHits}`; return; }
   if(!hits.length){ box.innerHTML = `<div class="panel empty">Kein Treffer für „${esc(searchQ)}“. Prüf die Schreibweise oder such nach einer Norm.</div>`; return; }
-  box.innerHTML = TKEYS.map(t=>{ const h = hits.filter(i=>i.type===t); if(!h.length) return "";
+  box.innerHTML = (nHits ? `<div class="searchnorms">${nHits}</div>` : "") + TKEYS.map(t=>{ const h = hits.filter(i=>i.type===t); if(!h.length) return "";
     return `<h3>${TYPES_PL[t]} <span class="muted">${h.length}</span></h3><div class="list">${h.slice(0,80).map(i=>itemRow(i,toks)).join("")}</div>`; }).join("");
 }
 function tagCloud(){
@@ -1754,7 +1764,20 @@ function pendSess(){ return session && !session.exam && session.idx<session.ids.
 const sessPool = d => /Zusatzfragen/.test(d.label||"") ? "zusatz" : "";
 function resBtn(d, big){ return `<button class="btn ${big?"big ":""}st-part" data-act="${d.live?"tosession":"resume"}" title="${esc(d.label)}: ${d.idx} von ${d.ids.length} erledigt – noch nicht fertig">⏸ Weiter: noch ${d.ids.length-d.idx} von ${d.ids.length}</button>${d.live?"":`<button class="btn ghost small" data-act="dropsess" title="Angefangene Abfrage verwerfen">Verwerfen</button>`}`; }
 function poolTabs(cur, act, countFn){ return `<div class="subtabs" role="tablist">${Object.entries(POOLS).map(([k,[l]])=>`<button role="tab" class="tab ${(cur||"")===k?"on":""}" aria-selected="${(cur||"")===k}" data-act="${act}" data-t="${k}">${l}${countFn?` <span class="muted">${countFn(k)}</span>`:""}${act==="pool" && (()=>{ const d = pendSess(); return d && d.kind==="pensum" && sessPool(d)===k; })() ? ` <span class="stpill part">nicht fertig</span>`:""}</button>`).join("")}</div>`; }
-const CATS = {"reihe:KLK":["KLK", i=>(fallOf(i)||{}).reihe==="KLK"], "reihe:UKK":["UKK", i=>(fallOf(i)||{}).reihe==="UKK"], "reihe:Klausurenwerkstatt":["Klausurenwerkstatt", i=>(fallOf(i)||{}).reihe==="Klausurenwerkstatt"], "reihe:Klausurenbesprechung":["Klausurenbesprechung J & L", i=>(fallOf(i)||{}).reihe==="Klausurenbesprechung"], "hemmer-zusatz":["Hemmer-Zusatzfragen", i=>i.type==="card"&&isZusatz(i)], "hemmer-faelle":["Hemmer-Fälle", i=>i.type==="case"&&isHemmer(i)], "hemmer-karten":["Hemmer-Karteikarten", i=>i.type==="card"&&isHemmer(i)], "hemmer-alle":["Alles von Hemmer", isHemmer]};
+const CATS = {"reihe:KLK":["KLK", i=>(fallOf(i)||{}).reihe==="KLK"], "reihe:UKK":["UKK", i=>(fallOf(i)||{}).reihe==="UKK"], "reihe:Klausurenwerkstatt":["Klausurenwerkstatt", i=>(fallOf(i)||{}).reihe==="Klausurenwerkstatt"], "reihe:Klausurenbesprechung":["Klausurenbesprechung J & L", i=>(fallOf(i)||{}).reihe==="Klausurenbesprechung"], "hemmer-zusatz":["Hemmer-Zusatzfragen", i=>i.type==="card"&&isZusatz(i)], "hemmer-faelle":["Hemmer-Fälle", i=>i.type==="case"&&isHemmer(i)], "hemmer-karten":["Hemmer-Karteikarten", i=>i.type==="card"&&isHemmer(i)], "hemmer-alle":["Alles von Hemmer", isHemmer], "notizen":["Meine Notizen", i=>!!i.notiz]};
+function notizGroups(){
+  const m = new Map();
+  for(const it of S.items.values()){ if(!it.notiz) continue; const k = it.notiz.datei||"Ohne Datei";
+    if(!m.has(k)) m.set(k, {key:k, n:it.notiz, items:[]}); m.get(k).items.push(it); }
+  return [...m.values()].sort((a,b)=>(b.n.datum||"").localeCompare(a.n.datum||"") || String(b.n.klausur||"").localeCompare(String(a.n.klausur||"")));
+}
+function bibNotiz(ids){
+  const gs = notizGroups().map(g=>Object.assign({}, g, {shown:g.items.filter(i=>ids.has(i.id))})).filter(g=>g.shown.length);
+  if(!gs.length) return `<div class="panel empty">Keine Einträge für diese Auswahl.</div>`;
+  return gs.map(g=>{ const f = g.n.fall && S.items.get(g.n.fall); const dat = g.n.datum ? toDate(g.n.datum).toLocaleDateString("de-DE",{day:"numeric",month:"short",year:"numeric"}) : "";
+    return `<section class="fgroup"><div class="row" style="gap:8px;align-items:baseline;margin:22px 0 6px"><span class="tag-reihe">${esc([g.n.reihe,g.n.klausur].filter(Boolean).join(" "))}</span><h3 style="margin:0;font-size:17px">${esc(String(g.key).replace(/\.txt/g,""))}</h3>${dat?`<span class="muted small">${esc(dat)}</span>`:""}${f?`<a class="linkbtn small" href="#e-${esc(f.id)}">Zum Fall</a>`:""}<span class="spacer"></span><button class="btn small" data-act="notizlearn" data-k="${esc(g.key)}">Abfragen</button></div>
+    <div class="list">${g.shown.map(i=>itemRow(i)).join("")}</div></section>`; }).join("");
+}
 function bibReihe(r, ids, toks){
   const gs = reiheGroups(r).map(g=>Object.assign({}, g, {shown:g.items.filter(i=>ids.has(i.id))})).filter(g=>g.shown.length);
   if(!gs.length) return `<div class="panel empty">Keine Einträge für diese Auswahl.</div>`;
@@ -1770,7 +1793,7 @@ function vBib(){
   list.sort(bib.sort==="rel" ? (a,b)=>tierOf(a)-tierOf(b)||titleOf(a).localeCompare(titleOf(b),"de") : bib.sort==="due" ? (a,b)=>((S.progress.get(a.id)||{}).due||"0").localeCompare((S.progress.get(b.id)||{}).due||"0") : (a,b)=>titleOf(a).localeCompare(titleOf(b),"de"));
   return `<div class="row"><h1>Bibliothek</h1><span class="spacer"></span>${list.some(i=>i.star)?`<button class="btn" data-act="learnstar">★ ${list.filter(i=>i.star).length} Sternkarten abfragen</button>`:""}<a class="btn primary" href="#neu">Eintrag anlegen</a></div>
   <p class="sub">${S.items.size} Einträge: ${TKEYS.map(t=>[...S.items.values()].filter(i=>i.type===t).length+" "+TYPES_PL[t]).join(", ")}.</p>
-  <div class="subtabs" role="tablist">${[["", "Alle Einträge", S.items.size], ["hemmer-zusatz", "Hemmer-Zusatzfragen", [...S.items.values()].filter(CATS["hemmer-zusatz"][1]).length], ...REIHEN.map(r=>["reihe:"+r, CATS["reihe:"+r][0], reiheGroups(r).length+" Klausuren"])].map(([k,l,n])=>`<button role="tab" class="tab ${bib.cat===k?"on":""}" aria-selected="${bib.cat===k}" data-act="bibtab" data-t="${k}">${l} <span class="muted">${n}</span></button>`).join("")}</div>
+  <div class="subtabs" role="tablist">${[["", "Alle Einträge", S.items.size], ["hemmer-zusatz", "Hemmer-Zusatzfragen", [...S.items.values()].filter(CATS["hemmer-zusatz"][1]).length], ...REIHEN.map(r=>["reihe:"+r, CATS["reihe:"+r][0], reiheGroups(r).length+" Klausuren"]), ["notizen", "Meine Notizen", notizGroups().length+" Notizen"]].map(([k,l,n])=>`<button role="tab" class="tab ${bib.cat===k?"on":""}" aria-selected="${bib.cat===k}" data-act="bibtab" data-t="${k}">${l} <span class="muted">${n}</span></button>`).join("")}</div>
   <div class="filters">
     <select data-bib="type" aria-label="Art"><option value="">Alle Arten</option>${TKEYS.map(t=>`<option value="${t}" ${bib.type===t?"selected":""}>${TYPES_PL[t]}</option>`).join("")}</select>
     <select data-bib="cat" aria-label="Kategorie"><option value="">Alle Kategorien</option>${Object.entries(CATS).map(([k,v])=>`<option value="${k}" ${bib.cat===k?"selected":""}>${v[0]} (${[...S.items.values()].filter(v[1]).length})</option>`).join("")}</select>
@@ -1780,7 +1803,7 @@ function vBib(){
     <label class="switch"><input type="checkbox" data-bib="star" ${bib.star?"checked":""}> nur ★ Sterne (${[...S.items.values()].filter(i=>i.star).length})</label>
     <label class="switch"><input type="checkbox" data-bib="fix" ${bib.fix?"checked":""}> nur mit Korrekturvorschlag</label>
   </div>
-  ${bib.cat.startsWith("reihe:") ? bibReihe(bib.cat.slice(6), new Set(list.map(i=>i.id)), toks) : list.length ? `<div class="list">${list.slice(0,400).map(i=>itemRow(i,toks)).join("")}</div>${list.length>400?`<p class="small muted">Die ersten 400 von ${list.length} angezeigt. Grenze die Auswahl mit den Filtern ein.</p>`:""}` : `<div class="panel empty">Keine Einträge für diese Auswahl.</div>`}`;
+  ${bib.cat==="notizen" ? bibNotiz(new Set(list.map(i=>i.id))) : bib.cat.startsWith("reihe:") ? bibReihe(bib.cat.slice(6), new Set(list.map(i=>i.id)), toks) : list.length ? `<div class="list">${list.slice(0,400).map(i=>itemRow(i,toks)).join("")}</div>${list.length>400?`<p class="small muted">Die ersten 400 von ${list.length} angezeigt. Grenze die Auswahl mit den Filtern ein.</p>`:""}` : `<div class="panel empty">Keine Einträge für diese Auswahl.</div>`}`;
 }
 
 /* ---------- Ansicht: Detail ---------- */
@@ -1943,20 +1966,21 @@ async function saveEdit(){
 }
 
 /* ---------- Ansicht: Normen ---------- */
-function vNormen(){
-  const idx = normIndex();
+function vNormen(){ return `<h1>Normen</h1>${normOverview()}`; }
+function normOverview(filterToks){
+  let idx = normIndex();
+  if(filterToks && filterToks.length) idx = new Map([...idx].filter(([n])=>{ const f = fold(n); return filterToks.every(t=>f.includes(t)); }));
   const groups = new Map();
   for(const [n,list] of idx){ const law = (n.match(/([A-ZÄÖÜ][A-Za-zÄÖÜäöü]*)\s*$/)||[,"Sonstige"])[1]; if(!groups.has(law)) groups.set(law,[]); groups.get(law).push([n,list]); }
   const num = n => parseFloat((n.match(/\d+[a-z]?/)||["0"])[0]) || 0;
-  return `<h1>Normen</h1>
-  ${idx.size ? [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0],"de")).map(([law,arr])=>`<h2>${esc(law)}</h2><div class="row" style="gap:8px">${arr.sort((a,b)=>num(a[0])-num(b[0])).map(([n,l])=>`<a class="norm" style="font-size:14px;padding:7px 10px" href="#${normSlug(n)}">${esc(n)} <span style="opacity:.6">${l.length}</span></a>`).join("")}</div>`).join("") : `<div class="panel empty">Noch keine Normen hinterlegt.</div>`}`;
+  return `${idx.size ? [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0],"de")).map(([law,arr])=>`<h3>${esc(law)}</h3><div class="row" style="gap:8px">${arr.sort((a,b)=>num(a[0])-num(b[0])).map(([n,l])=>`<a class="norm" style="font-size:14px;padding:7px 10px" href="#${normSlug(n)}">${esc(n)} <span style="opacity:.6">${l.length}</span></a>`).join("")}</div>`).join("") : filterToks ? "" : `<div class="panel empty">Noch keine Normen hinterlegt.</div>`}`;
 }
 function vNorm(slug){
   const idx = normIndex(); let name = null, list = [];
   for(const [n,l] of idx) if(normSlug(n)===slug){ name = n; list = l; break; }
-  if(!name) return `<h1>Norm nicht gefunden</h1><a class="btn" href="#normen">Alle Normen</a>`;
+  if(!name) return `<h1>Norm nicht gefunden</h1><a class="btn" href="#suche">Zur Suche</a>`;
   const by = t => list.filter(i=>i.type===t);
-  return `<div class="crumbs"><a href="#normen">Normen</a></div><div class="row"><h1>${esc(name)}</h1><span class="spacer"></span>${normUrl(name)?`<a class="btn" href="${normUrl(name)}" target="_blank" rel="noopener noreferrer">Gesetzestext ↗</a>`:""}<button class="btn primary" data-act="learnnorm" data-n="${esc(slug)}">Alles zu dieser Norm abfragen</button></div>
+  return `<div class="crumbs"><a href="#suche">Suche</a> / Normen</div><div class="row"><h1>${esc(name)}</h1><span class="spacer"></span>${normUrl(name)?`<a class="btn" href="${normUrl(name)}" target="_blank" rel="noopener noreferrer">Gesetzestext ↗</a>`:""}<button class="btn primary" data-act="learnnorm" data-n="${esc(slug)}">Alles zu dieser Norm abfragen</button></div>
   <p class="sub">${list.length} Einträge</p>
   ${TKEYS.map(t=>by(t).length?`<h3>${TYPES_PL[t]}</h3><div class="list">${by(t).map(i=>itemRow(i)).join("")}</div>`:"").join("")}`;
 }
@@ -2188,6 +2212,7 @@ document.addEventListener("click", async e=>{
   else if(a==="notedel"){ const n = noteById(id); if(n && confirm("Notiz „"+(n.title||"ohne Titel")+"“ löschen?")){ S.notes = S.notes.map(x=>x.id===id ? {id, del:true, updated:new Date().toISOString()} : x); saveNotes(); if(noteOpen===id) noteOpen = null; toast("Notiz gelöscht"); render(); } }
   else if(a==="tahist"){ taHist = !taHist; render(); }
   else if(a==="fall"){ startFall(b.dataset.k); }
+  else if(a==="notizlearn"){ const g = notizGroups().find(x=>x.key===b.dataset.k); if(g) startSession(g.items.sort((x,y)=>priority(y)-priority(x)).map(i=>i.id), {label:"Notiz: "+String(g.key).replace(/\.txt/g,"")}); }
   else if(a==="falltab"){ fallTab = b.dataset.t; try{ localStorage.setItem("ek-falltab", fallTab); }catch(e){} render(); }
   else if(a==="check"){ checkCase(id); }
   else if(a==="stopcheck"){ const c = checks.get(id); if(c&&c.ctl) c.ctl.abort(); }
@@ -2293,7 +2318,7 @@ document.addEventListener("keydown", e=>{
   if(e.key==="/"){ e.preventDefault(); go("suche"); return; }
   if(e.key==="?"){ help(); return; }
   if(e.key==="d"){ cycleTheme(); return; }
-  const nav = {a:"aktuell", h:"aktuell", b:"bibliothek", n:"normen", p:"pruefung", s:"statistik"}[e.key];
+  const nav = {a:"aktuell", h:"aktuell", b:"bibliothek", n:"suche", p:"pruefung", s:"statistik"}[e.key];
   if(nav && r!=="lernen"){ go(nav); }
 });
 function help(){
