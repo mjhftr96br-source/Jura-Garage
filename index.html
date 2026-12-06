@@ -400,6 +400,12 @@ body.locked nav.tabs, body.locked .qs{display:none}
 .goalbar{position:relative;height:14px;background:var(--line);border-radius:7px;overflow:hidden}
 .goalbar i{position:absolute;left:0;top:0;bottom:0;border-radius:7px}
 .goalmark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.7}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:10px 0 18px}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:var(--r3);padding:12px 14px}
+.kpi b{display:block;font:600 30px/1.1 var(--serif);font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:13px}
+.kpi em{font-style:normal;font-weight:700;margin-left:4px}.kpi em.up{color:var(--g3)}.kpi em.down{color:var(--g1)}
+svg.curve{width:100%;height:auto;display:block;margin-top:10px}
 .tiers4{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:6px}
 .tcard{background:var(--paper);border:1px solid var(--line);border-radius:var(--r3);padding:14px 16px}
 .tcard b.big{display:block;font:600 30px/1.1 var(--serif);font-variant-numeric:tabular-nums;margin:6px 0 8px}
@@ -480,7 +486,7 @@ mark.own-m{background:color-mix(in srgb,#F2D53C 55%,transparent);color:inherit;b
       <a href="#aktuell">Aktuell</a>
       <a href="#bibliothek">Bibliothek</a>
       <a href="#problemkarten" title="Problemkarten">Problemkarten</a>
-      <a href="#pruefung">Prüfung</a>
+      <a href="#pruefung">Fallprüfung</a>
       <a href="#statistik">Statistik</a>
       <a href="#daten">Daten</a>
     </nav>
@@ -659,6 +665,7 @@ async function loadAll(){
     if(r.key==="settings") Object.assign(S.settings, r.data||{});
     if(r.key==="session") sessMeta = r.data;
     if(r.key==="abgefragt") mergeAbg(r.data);
+    if(r.key==="verlauf") S.verlauf = Object.assign({}, r.data||{}, S.verlauf||{});
     if(r.key==="notizen") mergeNotes(r.data);
     if(r.key==="log"){ const days = Object.assign({}, (r.data||{}).days||{}); for(const [k,v] of Object.entries(S.log.days)) days[k] = Math.max(days[k]||0, v); S.log = {days}; }
   });
@@ -882,11 +889,11 @@ const taPending = it => { const p = S.progress.get(it.id); return !p || !p.last 
 /* Tagesabfrage „Wiederholungen“: alle schon einmal gelernten, heute fälligen Karten (alle Bereiche und Typen).
    Karten, die in ihrer Datums-Zeile noch zum ersten Mal dran sind, bleiben dort. */
 const WDH_KEY = () => "wdh:"+today();
-function wdhList(){ const o = isOpenIn("tages:"+WDH_KEY()); return [...S.items.values()].filter(i=>!isNew(i) && o(i) && !(i.tagesabfrage && taPending(i))).sort((a,b)=>priority(b)-priority(a)); }
+function wdhList(){ const o = isOpenIn("tages:"+WDH_KEY()); return [...S.items.values()].filter(i=>!isNew(i) && o(i) && !i.nurTagesabfrage && !(i.tagesabfrage && taPending(i))).sort((a,b)=>priority(b)-priority(a)); }
 /* Tägliches Pensum: nur Karten, die noch nie gelernt wurden – ohne die, die schon über eine Tagesabfrage-Zeile
    oder eine aktuelle Fallabfrage eingeplant sind. Ab dem zweiten Mal laufen sie über die Wiederholungen. */
 const fallAktIds = () => new Set(REIHEN.flatMap(r=>fallAktuell(r).flatMap(g=>g.items.map(i=>i.id))));
-function newList(cats, pool){ const fa = fallAktIds(); return [...S.items.values()].filter(i=>isNew(i) && !i.tagesabfrage && !fa.has(i.id) && cats.includes(i.type) && inPool(pool,i)).sort((a,b)=>priority(b)-priority(a)); }
+function newList(cats, pool){ const fa = fallAktIds(); return [...S.items.values()].filter(i=>isNew(i) && !i.tagesabfrage && !i.nurTagesabfrage && !fa.has(i.id) && cats.includes(i.type) && inPool(pool,i)).sort((a,b)=>priority(b)-priority(a)); }
 const newDoneToday = () => [...S.progress.values()].filter(p=>p.first===today()).length;
 function mergeAbg(remote){
   if(!remote || typeof remote!=="object") return;
@@ -1421,9 +1428,10 @@ function vLernen(){
   if(!session) return S.savedSess ? `<h1>Abfrage pausiert</h1><p class="sub">${esc(S.savedSess.label)}: ${S.savedSess.idx} von ${S.savedSess.ids.length} erledigt.</p><div class="row"><button class="btn primary" data-act="resume">Fortsetzen</button><a class="btn" href="#aktuell">Zu „Aktuell“</a></div>` : `<h1>Keine laufende Abfrage</h1><p class="sub">Starte eine Abfrage unter „Aktuell“.</p><a class="btn primary" href="#aktuell">Zu „Aktuell“</a>`;
   if(session.idx >= session.ids.length){
     const r = session.results, tot = r[1]+r[2]+r[3]+r[4]+r[5];
-    return `<div class="panel done">${ILL.done()}<b>${tot}</b><p>${session.exam?"Prüfungsfragen beantwortet":"Karten wiederholt"}</p>
+    return `<div class="panel done">${ILL.done()}<b>${tot}</b><p>${session.exam?"Einträge geprüft":"Karten wiederholt"}</p>
       <p class="muted">Nochmal ${r[1]}, schwer ${r[2]}, gut ${r[3]}, leicht ${r[4]}, sehr leicht ${r[5]}${session.exam&&tot?". Quote: "+Math.round((r[3]+r[4]+r[5])/tot*100)+" % sicher":""}</p>
-      <div class="row" style="justify-content:center;margin-top:16px">${session.history&&session.history.length?`<button class="btn" data-act="backcard">← Zurück</button>`:""}<a class="btn primary" href="#aktuell" data-act="endsession">Fertig</a><a class="btn" href="#statistik" data-act="endsession">Statistik ansehen</a></div></div>`;
+      ${session.exam && session.wrong && session.wrong.size ? (session.moved ? `<p style="margin-top:12px"><b>✓ ${session.wrong.size} ${session.wrong.size===1?"Karte":"Karten"} in die heutige Tagesabfrage übernommen.</b></p>` : `<div style="margin-top:14px"><p class="muted" style="margin:0 0 8px">${session.wrong.size} ${session.wrong.size===1?"Karte":"Karten"} mit „Nochmal“ oder „Schwer“ bewertet.</p><button class="btn primary" data-act="exmove">In die heutige Tagesabfrage übernehmen</button></div>`) : ""}
+      <div class="row" style="justify-content:center;margin-top:16px">${session.history&&session.history.length?`<button class="btn" data-act="backcard">← Zurück</button>`:""}<a class="btn ${session.exam&&session.wrong&&session.wrong.size&&!session.moved?"":"primary"}" href="${session.exam?"#pruefung":"#aktuell"}" data-act="endsession">Fertig</a><a class="btn" href="#statistik" data-act="endsession">Statistik ansehen</a></div></div>`;
   }
   const id = session.ids[session.idx], it = S.items.get(id);
   if(!it){ session.idx++; return vLernen(); }
@@ -1577,6 +1585,7 @@ async function grade(g){
   const hist = {id, g, prev: S.progress.has(id) ? clean(S.progress.get(id)) : null, inserted: null};
   if(!session.history) session.history = [];
   session.history.push(hist);
+  if(session.exam){ if(!session.wrong) session.wrong = new Set(); if(g<=2) session.wrong.add(id); else session.wrong.delete(id); }
   if(!session.exam){
     // Abfrage vom Vortag nach 0 Uhr fortgesetzt: Abstände zählen ab dem Tag dieser Abfrage („morgen“ = heute, aber in einer neuen Abfrage)
     const base = session.kind && session.started && session.started < today() ? session.started : today();
@@ -2087,114 +2096,169 @@ function vProblem(){
   ${list.length?`<div class="list">${list.map(i=>itemRow(i)).join("")}</div>`:`<div class="panel empty">Keine Problemkarten. Gut so.</div>`}`;
 }
 
-/* ---------- Ansicht: Prüfungsmodus ---------- */
-const exam = {cats:[...TKEYS], area:"", n:30, maxTier:3, pool:""};
-function vPruefung(){
-  const pool = examPool();
-  return `<h1>Prüfungsmodus</h1><p class="sub">Gemischt, ohne Einfluss auf den Wiederholungsplan.</p>
-  ${poolTabs(exam.pool, "expool", k=>[...S.items.values()].filter(i=>inPool(k,i)).length)}
-  <section class="panel" style="max-width:720px">
-    <h3 style="margin-top:0">Kategorien</h3>
-    <div class="cats">${TKEYS.map(t=>`<button class="chip t-${t}" data-act="excat" data-t="${t}" aria-pressed="${exam.cats.includes(t)}"><i class="dot"></i>${TYPES_PL[t]}</button>`).join("")}</div>
-    <div class="two">
-      <div class="field"><label for="ex-area">Rechtsgebiet</label><select id="ex-area" data-ex="area"><option value="">Alle</option>${areas().map(a=>`<option ${exam.area===a?"selected":""}>${esc(a)}</option>`).join("")}</select></div>
-      <div class="field"><label for="ex-rel">Tiers einbeziehen</label><select id="ex-rel" data-ex="maxTier">${[1,2,3,4].map(r=>`<option value="${r}" ${exam.maxTier===r?"selected":""}>${r===1?"Nur Tier 1":"Tier 1 bis "+r}</option>`).join("")}</select></div>
-    </div>
-    <h3>Anzahl</h3>
-    <div class="slider"><input type="range" min="5" max="100" step="5" value="${exam.n}" data-ex="n" aria-label="Anzahl Fragen"><output id="exOut">${exam.n}</output></div>
-    <div class="row" style="margin-top:12px"><button class="btn primary big" data-act="startexam" ${pool.length?"":"disabled"}>Prüfung starten</button><span class="muted small">${pool.length} passende Einträge</span></div>
-  </section>`;
+/* ---------- Ansicht: Fallprüfung ----------
+   Einen Fall kurz durchprüfen, ohne Einfluss auf den Wiederholungsplan (session.exam). Am Ende lassen sich die
+   nicht gekonnten Karten (Nochmal/Schwer) in die heutige Tagesabfrage übernehmen. */
+const exam = {reihe:"KLK", q:""};
+function hkGroups(){
+  const m = new Map();
+  for(const it of S.items.values()){
+    const mm = /Hemmer Hauptkurs ([^,]+),\s*Fall\s*([\w\s,]+?)\s*(\(|,|$)/i.exec(it.source||""); if(!mm) continue;
+    const key = "HK/"+mm[1].trim()+"/"+mm[2].trim();
+    if(!m.has(key)) m.set(key, {key, reihe:"Hauptkurs", fall:{name:"Fall "+mm[2].trim(), titel:"Hauptkurs "+mm[1].trim()}, items:[], kurs:mm[1].trim(), nr:parseInt(mm[2])||0});
+    m.get(key).items.push(it);
+  }
+  return [...m.values()].sort((a,b)=>a.kurs.localeCompare(b.kurs,"de") || a.nr-b.nr);
 }
-function examPool(){ return [...S.items.values()].filter(i=>inPool(exam.pool,i) && exam.cats.includes(i.type) && (!exam.area||i.area===exam.area) && tierOf(i)<=exam.maxTier); }
+const PRUEF_REIHEN = [...REIHEN, "Hauptkurs"];
+const pruefGroups = r => r==="Hauptkurs" ? hkGroups() : reiheGroups(r);
+const pruefLabel = g => g.reihe==="Hauptkurs" ? g.fall.titel+" · "+g.fall.name : fallLabel(g)+" · "+fallTitle(g);
+function vPruefung(){
+  const gs = pruefGroups(exam.reihe), toks = fold(exam.q).split(/\s+/).filter(Boolean);
+  const list = toks.length ? gs.filter(g=>{ const h = fold(pruefLabel(g)+" "+g.items.map(i=>titleOf(i)+" "+(i.tags||[]).join(" ")).join(" ")); return toks.every(t=>h.includes(t)); }) : gs;
+  const SEG = {KLK:"KLK", UKK:"UKK", Klausurenwerkstatt:"Werkstatt", Klausurenbesprechung:"J & L", Hauptkurs:"Hauptkurs"};
+  return `<h1>Fallprüfung</h1><p class="sub">Einen Fall kurz durchprüfen – ohne Einfluss auf Wiederholungsplan und Tagesabfrage. Nicht gekonnte Karten kannst du am Ende in die Tagesabfrage übernehmen.</p>
+  <div class="segtabs" role="tablist" style="margin:6px 0 12px;grid-template-columns:repeat(5,minmax(0,1fr))">${PRUEF_REIHEN.map(r=>`<button role="tab" class="seg ${exam.reihe===r?"on":""}" aria-selected="${exam.reihe===r}" data-act="exreihe" data-t="${r}">${SEG[r]||r} <span class="stn">${pruefGroups(r).length}</span></button>`).join("")}</div>
+  <div class="row" style="gap:10px"><input type="search" data-ex="q" value="${esc(exam.q)}" placeholder="Fall suchen (Titel, Nummer, Schlagwort)" style="flex:1;min-width:200px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)">${list.length?`<button class="btn" data-act="exrandom">Zufälliger Fall</button>`:""}</div>
+  ${list.length ? `<div class="list" style="margin-top:14px">${list.map(g=>`<div class="item" style="--tc:var(--clay)"><span class="k">${esc(g.reihe==="Hauptkurs"?g.fall.name:fallLabel(g))}</span><span><div class="t">${esc(g.reihe==="Hauptkurs"?g.fall.titel:fallTitle(g))}</div><div class="s">${g.items.length} ${g.items.length===1?"Eintrag":"Einträge"}</div></span><span class="r"><button class="btn small" data-act="expruef" data-k="${esc(g.key)}">Prüfen</button></span></div>`).join("")}</div>` : `<div class="panel empty" style="margin-top:14px">Kein Fall gefunden.</div>`}`;
+}
+function startPruef(key){
+  const g = pruefGroups(exam.reihe).find(x=>x.key===key) || PRUEF_REIHEN.flatMap(pruefGroups).find(x=>x.key===key); if(!g) return;
+  const ids = g.items.slice().sort((a,b)=>(a.fallsumme?0:1)-(b.fallsumme?0:1) || (a.type==="case"?0:1)-(b.type==="case"?0:1)).map(i=>i.id);
+  startSession(ids, {exam:true, kind:"pruef", label:"Fallprüfung: "+pruefLabel(g)});
+}
+function examPool(){ return []; }
 
 /* ---------- Ansicht: Statistik ---------- */
 function sureOf(it){ const p = S.progress.get(it.id); return !!(p && p.lastGrade>=3 && !p.leech); }
 function tierStats(){
-  const all = [...S.items.values()].filter(i=>!i.fallsumme || true);
+  const all = [...S.items.values()];
   const out = {};
   for(const t of [1,2,3,4]){ const l = all.filter(i=>tierOf(i)===t); out[t] = {n:l.length, sure:l.filter(sureOf).length, seen:l.filter(i=>S.progress.has(i.id)).length}; }
   return out;
 }
-function projection(){
-  const all = [...S.items.values()].filter(i=>tierOf(i)<=2);
-  const n = all.length, sure = all.filter(sureOf).length, left = daysToExam();
-  const t = today(), d14 = addDays(t,-14);
-  const recent = all.filter(i=>{ const p=S.progress.get(i.id); return p && p.sure && p.sure>=d14; }).length;
-  const first = all.map(i=>(S.progress.get(i.id)||{}).sure).filter(Boolean).sort()[0];
-  const span = first ? Math.min(14, Math.max(3, diffDays(first, t)+1)) : 0;
-  let rate = span && recent ? recent/span : 0, basis = "gemessen";
-  if(!rate){
-    const rev = Object.entries(S.log.days).filter(([d])=>d>=d14).reduce((a,[,v])=>a+v,0);
-    rate = (rev/14)*0.35*(n? (n-sure)/n : 0); basis = "geschätzt aus deinem Tagespensum";
+/* Verlauf: Tagesstände (sicher / gesamt) für Tier 1+2 und alle Karten. Vergangene Tage ohne gespeicherten Stand werden aus dem
+   Datum geschätzt, an dem eine Karte zum ersten Mal sicher wurde (p.sure). Ab jetzt speichert die App den Stand jedes Tages (meta „verlauf“). */
+S.verlauf = S.verlauf || {};
+let verlaufTimer = null;
+const sureDate = p => p && (p.sure || (p.lastGrade>=3 ? p.last : null));
+function curveData(){
+  const all = [...S.items.values()], t12 = all.filter(i=>tierOf(i)<=2);
+  const now = {n12:t12.length, s12:t12.filter(sureOf).length, nAll:all.length, sAll:all.filter(sureOf).length};
+  // heutigen Stand speichern (einmal pro Änderung)
+  const old = S.verlauf[today()];
+  if(!old || old.s12!==now.s12 || old.sAll!==now.sAll || old.n12!==now.n12 || old.nAll!==now.nAll){
+    S.verlauf[today()] = now; clearTimeout(verlaufTimer); verlaufTimer = setTimeout(()=>{ putMeta("verlauf", S.verlauf).catch(()=>{}); }, 1500);
   }
-  const proj = n ? Math.min(100, (sure + rate*left)/n*100) : 0;
-  const need = left>0 ? Math.max(0, (0.9*n - sure)/left) : 0;
-  return {n, sure, left, rate, basis, pct: n?sure/n*100:0, proj, need};
+  const d12 = t12.map(i=>sureDate(S.progress.get(i.id))).filter(Boolean).sort();
+  const dAll = all.map(i=>sureDate(S.progress.get(i.id))).filter(Boolean).sort();
+  const first = [dAll[0], ...Object.keys(S.verlauf)].filter(Boolean).sort()[0] || today();
+  const start = first < addDays(today(), -120) ? addDays(today(), -120) : (first < today() ? first : addDays(today(), -14));
+  const cnt = (arr, d) => { let lo=0, hi=arr.length; while(lo<hi){ const m=(lo+hi)>>1; if(arr[m]<=d) lo=m+1; else hi=m; } return lo; };
+  const past = [];
+  for(let d=start; d<=today(); d=addDays(d,1)){
+    const v = d===today() ? now : S.verlauf[d];
+    past.push(v ? {d, p12: v.n12? v.s12/v.n12*100:0, pAll: v.nAll? v.sAll/v.nAll*100:0, s12:v.s12, sAll:v.sAll}
+                : {d, p12: now.n12? Math.min(cnt(d12,d), now.n12)/now.n12*100:0, pAll: now.nAll? Math.min(cnt(dAll,d), now.nAll)/now.nAll*100:0, s12:cnt(d12,d), sAll:cnt(dAll,d), est:true});
+  }
+  // Tempo: neue sichere Karten pro Tag im Schnitt der letzten 14 Tage
+  const w = Math.min(14, past.length-1), back = past[past.length-1-w] || past[0];
+  const r12 = w>0 ? Math.max(0,(now.s12 - back.s12)/w) : 0, rAll = w>0 ? Math.max(0,(now.sAll - back.sAll)/w) : 0;
+  const left = daysToExam();
+  const proj12 = now.n12 ? Math.min(100,(now.s12 + r12*left)/now.n12*100) : 0, projAll = now.nAll ? Math.min(100,(now.sAll + rAll*left)/now.nAll*100) : 0;
+  const need = left>0 ? Math.max(0,(0.9*now.n12 - now.s12)/left) : 0;
+  return {now, past, r12, rAll, left, proj12, projAll, need, start};
 }
-function projChart(P){
-  const W=640,H=210,L=40,R=14,T=14,B=26;
-  const x = f => L+(W-L-R)*f, y = v => T+(H-T-B)*(1-v/100);
-  const line = `M${x(0)},${y(P.pct)} L${x(1)},${y(P.proj)}`;
-  const tick = [0,25,50,75,100].map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hochrechnung Wissensstand Tier 1 und 2 bis zum Examen">${tick}
-    <line x1="${L}" x2="${W-R}" y1="${y(90)}" y2="${y(90)}" stroke="var(--g3)" stroke-width="2" stroke-dasharray="6 5"/>
-    <text x="${L+8}" y="${y(90)-6}" font-size="12" font-weight="600" fill="var(--g3)">Ziel 90 %</text>
-    <path d="${line}" stroke="var(--acc-ink)" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="1 7"/>
-    <circle cx="${x(0)}" cy="${y(P.pct)}" r="5" fill="var(--acc-ink)"/><circle cx="${x(1)}" cy="${y(P.proj)}" r="5" fill="none" stroke="var(--acc-ink)" stroke-width="2.5"/>
-    <text x="${x(0)+8}" y="${y(P.pct)-8}" font-size="12" fill="var(--ink)" font-weight="600" stroke="var(--paper)" stroke-width="4" paint-order="stroke">heute ${Math.round(P.pct)} %</text>
-    <text x="${x(1)-10}" y="${P.proj>80?y(P.proj)+22:y(P.proj)-10}" text-anchor="end" font-size="12" fill="var(--ink)" font-weight="600" stroke="var(--paper)" stroke-width="4" paint-order="stroke">Examen ${Math.round(P.proj)} %</text>
-    <text x="${L}" y="${H-6}" font-size="11" fill="var(--muted)">heute</text><text x="${W-R}" y="${H-6}" text-anchor="end" font-size="11" fill="var(--muted)">${toDate(examDate()).toLocaleDateString("de-DE",{day:"numeric",month:"long",year:"numeric"})}</text></svg>`;
+function projection(){ const c = curveData(); return {n:c.now.n12, sure:c.now.s12, left:c.left, rate:c.r12, basis:"gemessen", pct:c.now.n12?c.now.s12/c.now.n12*100:0, proj:c.proj12, need:c.need}; }
+function curveChart(c){
+  const W=760, H=280, L=40, R=96, T=16, B=30, ex = examDate();
+  const total = Math.max(1, diffDays(c.start, ex)), x = d => L + (W-L-R)*diffDays(c.start, d)/total, y = v => T + (H-T-B)*(1 - v/100);
+  const path = (k) => c.past.map((p,i)=>(i?"L":"M")+x(p.d).toFixed(1)+","+y(p[k]).toFixed(1)).join("");
+  const last = c.past[c.past.length-1];
+  const area = k => path(k)+`L${x(last.d).toFixed(1)},${y(0)}L${x(c.past[0].d).toFixed(1)},${y(0)}Z`;
+  const months = []; for(let d=c.start; d<=ex; d=addDays(d,1)) if(d.slice(8)==="01" && diffDays(d, ex)>12) months.push(d);
+  const lab = (v, txt, col, dy=0) => `<text x="${W-R+8}" y="${(y(v)+4+dy).toFixed(1)}" font-size="12" font-weight="600" fill="${col}">${txt}</text>`;
+  const p12 = c.proj12, pA = c.projAll, gap = Math.abs(y(p12)-y(pA)) < 16 ? (p12>=pA ? [-8,8] : [8,-8]) : [0,0];
+  return `<svg viewBox="0 0 ${W} ${H}" class="curve" role="img" aria-label="Verlauf und Hochrechnung">
+    ${[0,25,50,75,100].map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="10.5" fill="var(--muted)">${v}</text>`).join("")}
+    ${months.map(d=>`<text x="${x(d)}" y="${H-10}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${toDate(d).toLocaleDateString("de-DE",{month:"short"})}</text>`).join("")}
+    <line x1="${L}" x2="${W-R}" y1="${y(90)}" y2="${y(90)}" stroke="var(--g3)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${L+4}" y="${y(90)-5}" font-size="10.5" fill="var(--g3)">Ziel 90 % (Tier 1+2)</text>
+    <path d="${area("pAll")}" fill="var(--moss)" opacity=".10"/><path d="${area("p12")}" fill="var(--acc)" opacity=".14"/>
+    <path d="${path("pAll")}" stroke="var(--moss)" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+    <path d="${path("p12")}" stroke="var(--acc-ink)" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <path d="M${x(last.d)},${y(last.pAll)}L${x(ex)},${y(pA)}" stroke="var(--moss)" stroke-width="2.5" stroke-dasharray="2 6" stroke-linecap="round" fill="none"/>
+    <path d="M${x(last.d)},${y(last.p12)}L${x(ex)},${y(p12)}" stroke="var(--acc-ink)" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round" fill="none"/>
+    <line x1="${x(last.d)}" x2="${x(last.d)}" y1="${T}" y2="${H-B}" stroke="var(--ink)" stroke-width="1" opacity=".35"/><text x="${x(last.d)}" y="${T+2}" text-anchor="middle" font-size="10.5" fill="var(--muted)" dy="-4">heute</text>
+    <circle cx="${x(last.d)}" cy="${y(last.p12)}" r="5" fill="var(--acc-ink)"/><circle cx="${x(last.d)}" cy="${y(last.pAll)}" r="4.5" fill="var(--moss)"/>
+    <circle cx="${x(ex)}" cy="${y(p12)}" r="5" fill="var(--paper)" stroke="var(--acc-ink)" stroke-width="2.5"/><circle cx="${x(ex)}" cy="${y(pA)}" r="4.5" fill="var(--paper)" stroke="var(--moss)" stroke-width="2.5"/>
+    ${lab(p12, "T1+2 "+Math.round(p12)+" %", "var(--acc-ink)", gap[0])}${lab(pA, "Alle "+Math.round(pA)+" %", "var(--moss)", gap[1])}
+    <text x="${x(ex)}" y="${H-10}" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--ink)">Examen</text>
+  </svg>`;
 }
-function vWissen(){
-  const T = tierStats(), P = projection();
-  const goalOk = P.pct>=90;
-  const tc = t => { const x=T[t], pc = x.n? x.sure/x.n*100 : 0, goal = t<=2;
-    return `<div class="tcard"><span class="tier t${t}">T${t}</span> <span class="small muted">${TIER_TXT[t].split(" · ")[1]}</span>
-      <b class="big">${Math.round(pc)} %</b>
-      <div class="goalbar"><i style="width:${pc}%;background:${goal?(pc>=90?"var(--g3)":"var(--acc)"):"var(--g4)"}"></i>${goal?`<span class="goalmark" style="left:90%" title="Ziel 90 %"></span>`:""}</div>
-      <p class="small muted" style="margin:8px 0 0">${x.sure} von ${x.n} sicher, ${x.seen} schon gelernt${goal?". Ziel: 90 %":""}</p></div>`; };
-  const ar = areas().map(a=>{ const l=[...S.items.values()].filter(i=>i.area===a && tierOf(i)<=2); return {a, n:l.length, s:l.filter(sureOf).length}; }).filter(x=>x.n).sort((p,q)=>p.s/p.n - q.s/q.n);
-  const exp = toDate(examDate()).toLocaleDateString("de-DE",{day:"numeric",month:"long",year:"numeric"});
-  return `<h2>Wissensstand und Hochrechnung</h2>
-  <section class="panel proj">
-    <div class="bigstat"><div><b>${Math.round(P.pct)} %</b><span>Tier 1 und 2 sicher (Ziel 90 %)</span></div>
-      <div><b style="color:${P.proj>=90?"var(--g3)":"var(--g1)"}">${Math.round(P.proj)} %</b><span>Hochrechnung zum Examen</span></div>
-      <div><b>${P.left}</b><span>Tage bis ${esc(exp)}</span></div>
-      <div><b>${P.need>0?P.need.toFixed(1):"0"}</b><span>neue sichere Karten pro Tag nötig</span></div></div>
-    ${projChart(P)}
-    <p class="small muted" style="margin:10px 0 0">${goalOk?"Das Ziel von 90 % ist erreicht, jetzt gilt es, es zu halten. ":""}Dein Tempo: ${P.rate.toFixed(1)} neue sichere Karten aus Tier 1 und 2 pro Tag (${P.basis}). „Sicher“ heißt: zuletzt mit Gut, Leicht oder Sehr leicht bewertet und keine Problemkarte. Die Linie rechnet bei gleichbleibendem Tempo und ohne Vergessen, ist also eine Orientierung und keine Garantie.</p>
-    <div class="row" style="margin-top:10px"><label class="small muted" for="examdate">Examenstermin</label><input type="date" id="examdate" value="${esc(examDate())}" style="padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink)"></div>
-  </section>
-  <h3 style="margin-top:22px">Wissensstand nach Tier</h3>
-  <div class="tiers4">${[1,2,3,4].map(tc).join("")}</div>
-  ${ar.length?`<h3 style="margin-top:22px">Tier 1 und 2 nach Rechtsgebiet (schwächste zuerst)</h3><section class="panel"><div class="areas">${ar.map(x=>{ const pc=x.s/x.n*100; return `<div class="area"><div class="row"><b>${esc(x.a)}</b><span class="small muted">${x.s} von ${x.n}, ${Math.round(pc)} %</span></div><div class="goalbar"><i style="width:${pc}%;background:${pc>=90?"var(--g3)":"var(--acc)"}"></i><span class="goalmark" style="left:90%"></span></div></div>`; }).join("")}</div></section>`:""}`;
+function activityChart(days){
+  const W=760, H=200, L=30, R=10, T=14, B=26, n=days.length, max = Math.max(5, ...days.map(d=>d.n));
+  const bw = (W-L-R)/n, y = v => T + (H-T-B)*(1 - v/max);
+  const ma = days.map((d,i)=>{ const s = days.slice(Math.max(0,i-6), i+1); return s.reduce((a,b)=>a+b.n,0)/s.length; });
+  const line = ma.map((v,i)=>(i?"L":"M")+(L+bw*i+bw/2).toFixed(1)+","+y(v).toFixed(1)).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" class="curve" role="img" aria-label="Gelernte Karten pro Tag">
+    ${[0, Math.round(max/2), max].map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-5}" y="${y(v)+4}" text-anchor="end" font-size="10.5" fill="var(--muted)">${v}</text>`).join("")}
+    ${days.map((d,i)=>`<rect x="${(L+bw*i+bw*0.15).toFixed(1)}" y="${y(d.n).toFixed(1)}" width="${(bw*0.7).toFixed(1)}" height="${Math.max(0,(H-B)-y(d.n)).toFixed(1)}" rx="3" fill="${d.d===today()?"var(--acc)":"var(--moss)"}" opacity="${d.d===today()?1:.55}"><title>${toDate(d.d).toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"short"})}: ${d.n}</title></rect>${i%5===0||d.d===today()?`<text x="${(L+bw*i+bw/2).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="var(--muted)">${d.d===today()?"heute":toDate(d.d).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})}</text>`:""}`).join("")}
+    <path d="${line}" stroke="var(--acc-ink)" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+  </svg>`;
 }
 function vStats(){
-  const all = [...S.items.values()];
-  const ar = areas(); if(all.some(i=>!i.area)) ar.push("");
-  const t = today();
-  const fc = []; for(let d=0; d<14; d++){ const day = addDays(t,d); fc.push(all.filter(i=>{ const p=S.progress.get(i.id); return d===0 ? (!p || p.due<=t) : p && p.due===day; }).length); }
-  const max = Math.max(1,...fc);
+  const all = [...S.items.values()], t = today();
   const reviews = Object.values(S.log.days).reduce((a,b)=>a+b,0);
-  const last30 = []; for(let d=29; d>=0; d--) last30.push(S.log.days[addDays(t,-d)]||0);
-  const max30 = Math.max(1,...last30);
-  return `<h1>Statistik</h1><p class="sub">${reviews} Wiederholungen insgesamt. Lernserie: ${streak()} ${streak()===1?"Tag":"Tage"}.</p>
-  ${vWissen()}
-  <h2>Aktivität</h2>
-  <div class="grid2">
-    <section class="panel"><h3 style="margin-top:0">Fällig in den nächsten 14 Tagen</h3>
-      <div class="forecast">${fc.map((n,d)=>`<div><em>${n}</em><i style="height:${(n/max*100).toFixed(0)}%"></i><span>${d===0?"heute":toDate(addDays(t,d)).toLocaleDateString("de-DE",{weekday:"short"}).replace(".","")}</span></div>`).join("")}</div></section>
-    <section class="panel"><h3 style="margin-top:0">Gelernt in den letzten 30 Tagen</h3>
-      <div class="forecast" style="gap:2px">${last30.map((n,i)=>`<div title="${n}"><i style="height:${(n/max30*100).toFixed(0)}%;max-width:14px;background:var(--acc-ink)"></i></div>`).join("")}</div></section>
+  const days = []; for(let d=29; d>=0; d--){ const dd = addDays(t,-d); days.push({d:dd, n:S.log.days[dd]||0}); }
+  const wk = days.slice(-7).reduce((a,b)=>a+b.n,0), prev = days.slice(-14,-7).reduce((a,b)=>a+b.n,0);
+  const trend = prev ? Math.round((wk-prev)/prev*100) : (wk ? 100 : 0);
+  const active = days.filter(d=>d.n).length;
+  const c = curveData(), T4 = tierStats(), n12 = c.now.n12, share = c.now.nAll ? Math.round(n12/c.now.nAll*100) : 0;
+  const fc = []; for(let d=0; d<14; d++){ const day = addDays(t,d); fc.push(all.filter(i=>{ const p=S.progress.get(i.id); return p && (d===0 ? p.due<=t : p.due===day); }).length); }
+  const fmax = Math.max(1,...fc);
+  const pct12 = n12 ? c.now.s12/n12*100 : 0;
+  const motiv = trend>0 ? `Diese Woche ${wk} Karten – <b>${trend} % mehr</b> als letzte Woche. Weiter so!` : trend<0 && prev ? `Diese Woche ${wk} Karten, letzte Woche ${prev}. Mit ${Math.ceil(prev/7)} am Tag bist du wieder vorn.` : `Diese Woche ${wk} Karten gelernt.`;
+  const goalTxt = c.proj12>=90 ? `Im jetzigen Tempo erreichst du <b>${Math.round(c.proj12)} %</b> bei Tier 1+2 bis zum Examen – das Ziel von 90 % ist drin.` : `Für 90 % bei Tier 1+2 brauchst du <b>${c.need.toFixed(1)} neue sichere Karten pro Tag</b>, im Moment sind es ${c.r12.toFixed(1)}.`;
+  const tc = k => { const x=T4[k], pc = x.n? x.sure/x.n*100 : 0, goal = k<=2;
+    return `<div class="tcard"><span class="tier t${k}">T${k}</span> <span class="small muted">${TIER_TXT[k].split(" · ")[1]} · ${x.n} Karten</span>
+      <b class="big">${Math.round(pc)} %</b>
+      <div class="goalbar"><i style="width:${pc}%;background:${goal?(pc>=90?"var(--g3)":"var(--acc)"):"var(--g4)"}"></i>${goal?`<span class="goalmark" style="left:90%" title="Ziel 90 %"></span>`:""}</div>
+      <p class="small muted" style="margin:8px 0 0">${x.sure} sicher, ${x.seen} schon gelernt</p></div>`; };
+  const ar = areas().map(a=>{ const l = all.filter(i=>i.area===a); const s = l.filter(sureOf).length, prob = l.filter(i=>(S.progress.get(i.id)||{}).leech).length, neu = l.filter(isNew).length;
+    const l12 = l.filter(i=>tierOf(i)<=2); return {a, n:l.length, s, prob, lern:l.length-s-prob-neu, n12:l12.length, s12:l12.filter(sureOf).length}; }).filter(x=>x.n>=3).sort((p,q)=>(p.n12?p.s12/p.n12:1)-(q.n12?q.s12/q.n12:1));
+  const exp = toDate(examDate()).toLocaleDateString("de-DE",{day:"numeric",month:"long",year:"numeric"});
+  return `<h1>Statistik</h1>
+  <div class="kpis">
+    <div class="kpi"><b>${streak()}</b><span>${streak()===1?"Tag":"Tage"} Lernserie</span></div>
+    <div class="kpi"><b>${S.log.days[t]||0}</b><span>heute gelernt</span></div>
+    <div class="kpi"><b>${wk}</b><span>diese Woche <em class="${trend>=0?"up":"down"}">${trend>=0?"▲":"▼"} ${Math.abs(trend)} %</em></span></div>
+    <div class="kpi"><b>${Math.round(pct12)} %</b><span>Tier 1+2 sicher</span></div>
+    <div class="kpi"><b>${c.left}</b><span>Tage bis zum Examen</span></div>
   </div>
-  <h2>Fortschritt nach Rechtsgebiet</h2>
-  <section class="panel"><div class="areas">${ar.map(a=>{
-    const l = all.filter(i=>(i.area||"")===a); const n = l.length||1;
-    const neu = l.filter(isNew).length, sicher = l.filter(i=>{const p=S.progress.get(i.id); return p && p.ivl>=21;}).length, prob = l.filter(i=>(S.progress.get(i.id)||{}).leech).length;
-    const lern = l.length-neu-sicher-prob;
-    return `<div class="area"><div class="row"><b>${esc(a||"Ohne Rechtsgebiet")}</b><span class="small muted">${l.length} ${l.length===1?"Eintrag":"Einträge"}, ${Math.round(sicher/n*100)} % sicher</span></div>
-      <div class="stack"><i style="width:${sicher/n*100}%;background:var(--g3)"></i><i style="width:${lern/n*100}%;background:var(--g4)"></i><i style="width:${prob/n*100}%;background:var(--g1)"></i></div></div>`; }).join("")}</div>
-    <div class="legend"><span><i style="background:var(--g3)"></i>sicher (Abstand ab 3 Wochen)</span><span><i style="background:var(--g4)"></i>in Arbeit</span><span><i style="background:var(--g1)"></i>Problemkarten</span><span><i style="background:var(--line)"></i>neu</span></div></section>`;
+  <section class="panel"><div class="row"><h3 style="margin:0">Aktivität der letzten 30 Tage</h3><span class="spacer"></span><span class="small muted">Linie: Schnitt der letzten 7 Tage · an ${active} von 30 Tagen gelernt · ${reviews} Wiederholungen insgesamt</span></div>
+    <p style="margin:6px 0 0">${motiv}</p>${activityChart(days)}</section>
+  <section class="panel" style="margin-top:18px"><div class="row"><h3 style="margin:0">Fortschritt und Hochrechnung</h3><span class="spacer"></span>
+    <span class="legend" style="margin:0"><span><i style="background:var(--acc-ink)"></i>Tier 1+2</span><span><i style="background:var(--moss)"></i>alle Karten</span><span><i style="background:transparent;border:2px dotted var(--ink)"></i>Trend bis zum Examen</span></span></div>
+    <p style="margin:6px 0 0">${goalTxt}</p>
+    ${curveChart(c)}
+    <div class="bigstat" style="margin:4px 0 0">
+      <div><b>${c.now.s12}</b><span>von ${n12} Karten in Tier 1+2 sicher</span></div>
+      <div><b>${c.now.sAll}</b><span>von ${c.now.nAll} Karten insgesamt sicher</span></div>
+      <div><b>${share} %</b><span>aller Karten sind Tier 1+2 (${n12} von ${c.now.nAll})</span></div>
+    </div>
+    <p class="small muted" style="margin:8px 0 0">„Sicher“ heißt: zuletzt mit Gut, Leicht oder Sehr leicht bewertet und keine Problemkarte. Die gepunkteten Linien führen dein Tempo der letzten 14 Tage bis zum ${esc(exp)} fort. Ältere Tage sind aus dem Datum geschätzt, an dem eine Karte zum ersten Mal sicher war; ab jetzt speichert die App jeden Tag den genauen Stand.</p>
+    <div class="row" style="margin-top:10px"><label class="small muted" for="examdate">Examenstermin</label><input type="date" id="examdate" value="${esc(examDate())}" style="padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink)"></div>
+  </section>
+  <h2>Wissensstand nach Tier</h2>
+  <div class="tiers4">${[1,2,3,4].map(tc).join("")}</div>
+  <h2>Nach Rechtsgebiet <span class="small muted" style="font:400 14px var(--sans)">schwächstes zuerst (Tier 1+2)</span></h2>
+  <section class="panel"><div class="areas">${ar.map(x=>{ const n = x.n||1;
+    return `<div class="area"><div class="row"><b>${esc(x.a)}</b><span class="small muted">Tier 1+2: ${x.n12?Math.round(x.s12/x.n12*100)+" %":"–"} · alle: ${Math.round(x.s/n*100)} % von ${x.n}</span></div>
+      <div class="stack"><i style="width:${x.s/n*100}%;background:var(--g3)"></i><i style="width:${x.lern/n*100}%;background:var(--g4)"></i><i style="width:${x.prob/n*100}%;background:var(--g1)"></i></div></div>`; }).join("")}</div>
+    <div class="legend"><span><i style="background:var(--g3)"></i>sicher</span><span><i style="background:var(--g4)"></i>in Arbeit</span><span><i style="background:var(--g1)"></i>Problemkarten</span><span><i style="background:var(--line)"></i>neu</span></div></section>
+  <section class="panel" style="margin-top:18px"><h3 style="margin-top:0">Fällig in den nächsten 14 Tagen</h3>
+    <div class="forecast">${fc.map((n,d)=>`<div><em>${n}</em><i style="height:${(n/fmax*100).toFixed(0)}%"></i><span>${d===0?"heute":toDate(addDays(t,d)).toLocaleDateString("de-DE",{weekday:"short"}).replace(".","")}</span></div>`).join("")}</div>
+    <p class="small muted" style="margin:6px 0 0">Nur Wiederholungen. Neue Karten kommen über das Pensum und die Tagesabfrage dazu.</p></section>`;
 }
 
 /* ---------- Ansicht: Daten ---------- */
@@ -2286,7 +2350,10 @@ document.addEventListener("click", async e=>{
   else if(a==="start"){ const n = Math.max(0, todayTarget()-newDoneToday()); startSession(buildQueue(S.settings.cats, n), {label:S.settings.pool==="zusatz"?"Hemmer-Zusatzfragen (neu)":"Neue Karten", kind:"pensum", key:today()}); }
   else if(a==="more"){ startSession(buildQueue(S.settings.cats, 10), {label:"Zusätzliche Runde", kind:"pensum", key:today()}); }
   else if(a==="pool"){ S.settings.pool = b.dataset.t; saveSettings(); render(); }
-  else if(a==="expool"){ exam.pool = b.dataset.t; render(); }
+  else if(a==="exreihe"){ exam.reihe = b.dataset.t; render(); }
+  else if(a==="expruef"){ startPruef(b.dataset.k); }
+  else if(a==="exrandom"){ const gs = pruefGroups(exam.reihe); if(gs.length) startPruef(gs[Math.floor(Math.random()*gs.length)].key); }
+  else if(a==="exmove"){ if(session && session.wrong){ const t = today(); for(const id of session.wrong){ const it = S.items.get(id); if(it){ const n = Object.assign({}, it, {tagesabfrage:t}); await putItem(n); } } session.moved = true; toast(session.wrong.size+" Karten in die Tagesabfrage übernommen"); render(); } }
   else if(a==="lpool"){ leechPool = b.dataset.t; render(); }
   else if(a==="wdh"){ const l = wdhList(); if(!l.length){ toast("Keine fälligen Wiederholungen."); return; } startSession(l.map(i=>i.id), {label:"Wiederholungen", kind:"tages", key:WDH_KEY()}); }
   else if(a==="todo-add"){ addTodo(); }
@@ -2355,7 +2422,6 @@ document.addEventListener("click", async e=>{
   else if(a==="reload"){ try{ await loadAll(); toast("Aktualisiert"); }catch(e){ toast("Laden fehlgeschlagen."); } render(); }
   else if(a==="del"){ const it=S.items.get(id); if(confirm("„"+titleOf(it)+"“ endgültig löschen?")){ await deleteItem(id); toast("Gelöscht"); go("bibliothek"); } }
   else if(a==="excat"){ const t=b.dataset.t; exam.cats = exam.cats.includes(t)?exam.cats.filter(x=>x!==t):[...exam.cats,t]; render(); }
-  else if(a==="startexam"){ const pool = examPool().sort(()=>Math.random()-0.5).slice(0,exam.n); startSession(pool.map(i=>i.id), {exam:true, label:exam.pool==="zusatz"?"Prüfung: Hemmer-Zusatzfragen":"Prüfungsmodus"}); }
   else if(a==="export"){ doExport(); }
   else if(a==="quizlet"){ doQuizlet(); }
   else if(a==="delexamples"){ const ex=[...S.items.values()].filter(i=>i.example); if(confirm(ex.length+" Beispielinhalte löschen? Dein Lernstand dazu wird ebenfalls entfernt.")){ for(const it of ex) await deleteItem(it.id); toast("Beispielinhalte gelöscht"); render(); } }
@@ -2374,7 +2440,7 @@ document.addEventListener("input", e=>{
   else if(t.id==="quick"){ searchQ = t.value; if(route()!=="bibliothek") go("bibliothek"); else { const i=$("#bigq"); if(i) i.value=searchQ; runSearch(); } }
   else if(false && t.dataset.bib==="q"){ bib.q = t.value; clearTimeout(t._tm); t._tm=setTimeout(()=>{ render(); const i=document.querySelector('[data-bib="q"]'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length);} },250); }
   else if(t.dataset.note==="q"){ noteQ = t.value; clearTimeout(t._tm); t._tm=setTimeout(()=>{ render(); const i=document.querySelector('[data-note="q"]'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length);} },250); }
-  else if(t.dataset.ex==="n"){ exam.n = Number(t.value); $("#exOut").textContent = t.value; }
+  else if(t.dataset.ex==="q"){ exam.q = t.value; clearTimeout(t._tm); t._tm=setTimeout(()=>{ render(); const i=document.querySelector('[data-ex="q"]'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length);} },250); }
   else if(t.id==="f-link"){ const toks = fold(t.value).split(/\s+/).filter(Boolean); const d = $("#linkdrop");
     if(!toks.length){ d.hidden = true; return; }
     const hits = [...S.items.values()].filter(i=>{ const h=fold(titleOf(i)+" "+(i.norms||[]).join(" ")+" "+(i.tags||[]).join(" ")); return toks.every(x=>h.includes(x)) && !draftLinks.includes(i.id) && i.id!==$("#editform").dataset.id; }).slice(0,12);
