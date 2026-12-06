@@ -356,7 +356,9 @@ mark{background:color-mix(in srgb,var(--acc) 45%,transparent);color:inherit;bord
 .chips button{border:0;background:var(--soft);border-radius:50%;width:20px;height:20px;cursor:pointer;line-height:1}
 
 /* Statistik */
-.areas{display:flex;flex-direction:column;gap:12px}
+.areas{display:flex;flex-direction:column;gap:14px}
+.agrp>summary{list-style:none;cursor:pointer;position:relative;padding-left:20px;border-radius:8px}.agrp>summary::-webkit-details-marker{display:none}.agrp>summary::before{content:"";position:absolute;left:4px;top:6px;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .25s}.agrp[open]>summary::before{transform:rotate(45deg)}.agrp>summary:hover b{color:var(--acc-ink)}.akids{display:flex;flex-direction:column;gap:10px;margin:10px 0 4px 20px;padding-left:12px;border-left:2px solid var(--line)}.agrp[open]>.akids{animation:akin .28s ease}@keyframes akin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}.area.leaf .row,.agrp>summary .row{justify-content:space-between}.al0{font-size:16.5px}.al1{font-size:15px}.al2{font-weight:500}.stack.thin{height:9px}.area.leaf:not(.agrp .area.leaf){padding-left:20px}
+
 .area .row{justify-content:space-between}
 .stack{display:flex;height:12px;border-radius:12px;overflow:hidden;background:var(--line);margin-top:6px}
 .stack i{display:block;height:100%}
@@ -2247,6 +2249,38 @@ function animAct(mode){
     if(k<1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
+/* Statistik nach Rechtsgebiet als aufklappbarer Baum: Fach (ZR/SR/ÖR) → Teilgebiet → Rechtsgebiet wie gespeichert.
+   Jede Ebene ist nach dem Anteil sicherer Tier-1+2-Karten sortiert, schwächstes zuerst. */
+const AREA_RULES = [
+  ["Strafrecht","Strafprozessrecht",/StPO|Strafprozess/i],["Strafrecht","Strafrecht AT",/Strafrecht AT/i],["Strafrecht","Strafrecht BT",/Strafrecht BT/i],["Strafrecht","Strafrecht (allgemein)",/^Straf/i],
+  ["Öffentliches Recht","Europarecht",/^Europa/i],["Öffentliches Recht","Staatshaftungsrecht",/Staatshaftung/i],["Öffentliches Recht","Baurecht",/Baurecht|^Bau/i],["Öffentliches Recht","Kommunalrecht",/Kommunal/i],
+  ["Öffentliches Recht","Polizei- und Sicherheitsrecht",/Polizei|Sicherheit/i],["Öffentliches Recht","Verwaltungsprozessrecht",/Verwaltungsprozess/i],["Öffentliches Recht","Allgemeines Verwaltungsrecht",/Verwaltung|Denkmal/i],
+  ["Öffentliches Recht","Staatsrecht",/Staatsrecht|Verfassung|Grundrecht/i],["Öffentliches Recht","Öffentliches Recht (allgemein)",/^Öffentlich/i],
+  ["Zivilrecht","Zivilprozessrecht",/^(Zivilprozess|ZPO)|\/ ZPO/i],["Zivilrecht","Arbeitsrecht",/Arbeitsrecht/i],["Zivilrecht","Handels- und Gesellschaftsrecht",/Handel|Gesellschaft/i],
+  ["Zivilrecht","Familien- und Erbrecht",/^(Familien|Erbrecht)/i],["Zivilrecht","BGB AT",/^(BGB AT|Zivilrecht AT|Zivilrecht – BGB AT|Zivilrecht \(BGB AT)/i],["Zivilrecht","Sachenrecht",/Sachen|Kreditsicherung|Vormerkung/i],
+  ["Zivilrecht","Schuldrecht BT",/Schuldrecht BT|Kaufrecht|kauf/i],["Zivilrecht","Gesetzliche Schuldverhältnisse",/Delikt|Bereicherung|Gesetzliche Schuld|Straßenverkehr/i],["Zivilrecht","Schuldrecht AT",/Schuldrecht|Schaden/i]];
+const areaPath = a => { const r = AREA_RULES.find(x=>x[2].test(a||"")); return r ? [r[0], r[1]] : ["Zivilrecht","Zivilrecht (allgemein)"]; };
+function areaAgg(l){ const s = l.filter(sureOf).length, prob = l.filter(i=>(S.progress.get(i.id)||{}).leech).length, neu = l.filter(isNew).length, l12 = l.filter(i=>tierOf(i)<=2);
+  return {n:l.length, s, prob, lern:l.length-s-prob-neu, n12:l12.length, s12:l12.filter(sureOf).length}; }
+const areaWeak = x => x.n12 ? x.s12/x.n12 : 1;
+function areaRow(label, x, lvl){ const n = x.n||1;
+  return `<div class="row"><b class="al${lvl}">${esc(label)}</b><span class="small muted">Tier 1+2: ${x.n12?Math.round(x.s12/x.n12*100)+" %":"–"} · alle: ${Math.round(x.s/n*100)} % von ${x.n}</span></div>
+    <div class="stack${lvl?" thin":""}"><i style="width:${x.s/n*100}%;background:var(--g3)"></i><i style="width:${x.lern/n*100}%;background:var(--g4)"></i><i style="width:${x.prob/n*100}%;background:var(--g1)"></i></div>`; }
+function areaTree(all){
+  const tree = new Map();
+  for(const i of all){ const [f,g] = areaPath(i.area), a = i.area||"ohne Rechtsgebiet";
+    if(!tree.has(f)) tree.set(f,new Map()); const G = tree.get(f); if(!G.has(g)) G.set(g,new Map()); const A = G.get(g); if(!A.has(a)) A.set(a,[]); A.get(a).push(i); }
+  const open = S.areaOpen || (S.areaOpen = new Set());
+  const det = (key, inner, head, lvl) => `<details class="agrp l${lvl}" data-key="${esc(key)}"${open.has(key)?" open":""}><summary>${head}</summary><div class="akids">${inner}</div></details>`;
+  return [...tree].map(([f,G])=>{ const fl = [...G.values()].flatMap(A=>[...A.values()].flat());
+      const gs = [...G].map(([g,A])=>{ const gl = [...A.values()].flat(), ax = areaAgg(gl);
+        const leaves = [...A].map(([a,l])=>({a, x:areaAgg(l)})).sort((p,q)=>areaWeak(p.x)-areaWeak(q.x));
+        const only = leaves.length===1 && leaves[0].a===g;
+        return {w:areaWeak(ax), h: only ? `<div class="area leaf">${areaRow(g, ax, 1)}</div>`
+          : det(f+"›"+g, leaves.map(v=>`<div class="area leaf">${areaRow(v.a, v.x, 2)}</div>`).join(""), areaRow(g, ax, 1), 1)}; }).sort((p,q)=>p.w-q.w);
+      return {w:areaWeak(areaAgg(fl)), h:det(f, gs.map(x=>x.h).join(""), areaRow(f, areaAgg(fl), 0), 0)}; })
+    .sort((p,q)=>p.w-q.w).map(x=>x.h).join("");
+}
 function vStats(){
   const all = [...S.items.values()], t = today();
   const reviews = Object.values(S.log.days).reduce((a,b)=>a+b,0);
@@ -2265,8 +2299,6 @@ function vStats(){
       <b class="big">${Math.round(pc)} %</b>
       <div class="goalbar"><i style="width:${pc}%;background:${goal?(pc>=90?"var(--g3)":"var(--acc)"):"var(--g4)"}"></i>${goal?`<span class="goalmark" style="left:90%" title="Ziel 90 %"></span>`:""}</div>
       <p class="small muted" style="margin:8px 0 0">${x.sure} sicher, ${x.seen} schon gelernt</p></div>`; };
-  const ar = areas().map(a=>{ const l = all.filter(i=>i.area===a); const s = l.filter(sureOf).length, prob = l.filter(i=>(S.progress.get(i.id)||{}).leech).length, neu = l.filter(isNew).length;
-    const l12 = l.filter(i=>tierOf(i)<=2); return {a, n:l.length, s, prob, lern:l.length-s-prob-neu, n12:l12.length, s12:l12.filter(sureOf).length}; }).filter(x=>x.n>=3).sort((p,q)=>(p.n12?p.s12/p.n12:1)-(q.n12?q.s12/q.n12:1));
   const exp = toDate(examDate()).toLocaleDateString("de-DE",{day:"numeric",month:"long",year:"numeric"});
   return `<h1>Statistik</h1>
   <div class="kpis">
@@ -2278,6 +2310,9 @@ function vStats(){
   </div>
   <section class="panel"><div class="row"><h3 style="margin:0">Aktivität</h3><div class="actsw" data-m="${actMode}" role="group" aria-label="Zeitraum"><i></i><button data-act="actmode" data-m="m" class="${actMode==="m"?"on":""}">30 Tage</button><button data-act="actmode" data-m="w" class="${actMode==="w"?"on":""}">7 Tage</button></div><span class="spacer"></span><span class="small muted">Linie: Schnitt der letzten 7 Tage · an ${active} von 30 Tagen gelernt · ${reviews} Wiederholungen insgesamt</span></div>
     <p style="margin:6px 0 0">${motiv}</p>${activityChart(days)}</section>
+  <section class="panel" style="margin-top:18px"><h3 style="margin-top:0">Fällig in den nächsten 14 Tagen</h3>
+    <div class="forecast">${fc.map((n,d)=>`<div><em>${n}</em><i style="height:${(n/fmax*100).toFixed(0)}%"></i><span>${d===0?"heute":toDate(addDays(t,d)).toLocaleDateString("de-DE",{weekday:"short"}).replace(".","")}</span></div>`).join("")}</div>
+    <p class="small muted" style="margin:6px 0 0">Nur Wiederholungen. Neue Karten kommen über das Pensum und die Tagesabfrage dazu.</p></section>
   <section class="panel" style="margin-top:18px"><div class="row"><h3 style="margin:0">Fortschritt und Hochrechnung</h3><span class="spacer"></span>
     <span class="legend" style="margin:0"><span><i style="background:var(--acc-ink)"></i>Tier 1+2</span><span><i style="background:var(--moss)"></i>alle Karten</span><span><i style="background:transparent;border:2px dotted var(--ink)"></i>Trend bis zum Examen</span></span></div>
     <p style="margin:6px 0 0">${goalTxt}</p>
@@ -2292,14 +2327,10 @@ function vStats(){
   </section>
   <h2>Wissensstand nach Tier</h2>
   <div class="tiers4">${[1,2,3,4].map(tc).join("")}</div>
-  <h2>Nach Rechtsgebiet <span class="small muted" style="font:400 14px var(--sans)">schwächstes zuerst (Tier 1+2)</span></h2>
-  <section class="panel"><div class="areas">${ar.map(x=>{ const n = x.n||1;
-    return `<div class="area"><div class="row"><b>${esc(x.a)}</b><span class="small muted">Tier 1+2: ${x.n12?Math.round(x.s12/x.n12*100)+" %":"–"} · alle: ${Math.round(x.s/n*100)} % von ${x.n}</span></div>
-      <div class="stack"><i style="width:${x.s/n*100}%;background:var(--g3)"></i><i style="width:${x.lern/n*100}%;background:var(--g4)"></i><i style="width:${x.prob/n*100}%;background:var(--g1)"></i></div></div>`; }).join("")}</div>
+  <h2>Nach Rechtsgebiet <span class="small muted" style="font:400 14px var(--sans)">zum Aufklappen antippen · schwächstes zuerst (Tier 1+2)</span></h2>
+  <section class="panel"><div class="areas">${areaTree(all)}</div>
     <div class="legend"><span><i style="background:var(--g3)"></i>sicher</span><span><i style="background:var(--g4)"></i>in Arbeit</span><span><i style="background:var(--g1)"></i>Problemkarten</span><span><i style="background:var(--line)"></i>neu</span></div></section>
-  <section class="panel" style="margin-top:18px"><h3 style="margin-top:0">Fällig in den nächsten 14 Tagen</h3>
-    <div class="forecast">${fc.map((n,d)=>`<div><em>${n}</em><i style="height:${(n/fmax*100).toFixed(0)}%"></i><span>${d===0?"heute":toDate(addDays(t,d)).toLocaleDateString("de-DE",{weekday:"short"}).replace(".","")}</span></div>`).join("")}</div>
-    <p class="small muted" style="margin:6px 0 0">Nur Wiederholungen. Neue Karten kommen über das Pensum und die Tagesabfrage dazu.</p></section>`;
+`;
 }
 
 /* ---------- Ansicht: Daten ---------- */
@@ -2383,6 +2414,7 @@ async function doQuizlet(){
 }
 
 /* ---------- Ereignisse ---------- */
+document.addEventListener("toggle", e=>{ const d = e.target; if(d && d.classList && d.classList.contains("agrp")){ const o = S.areaOpen || (S.areaOpen = new Set()); d.open ? o.add(d.dataset.key) : o.delete(d.dataset.key); } }, true);
 document.addEventListener("click", async e=>{
   const b = e.target.closest("[data-act]"); if(!b) return;
   const a = b.dataset.act, id = b.dataset.id;
