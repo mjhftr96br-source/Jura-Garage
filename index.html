@@ -216,6 +216,7 @@ kbd{font:600 10px/1 var(--sans);letter-spacing:.02em;border:0;border-radius:4px;
 .norm.norm-inline{display:inline;background:none;padding:0;border-radius:0;font:inherit;font-weight:inherit;color:inherit;text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;white-space:normal}.norm.norm-inline:hover{color:var(--acc-ink)}
 ol.schema .sh{font-weight:inherit}ol.schema ul.sub{list-style:none;margin:3px 0 0;padding:0 0 0 4px;font-size:15px}ol.schema ul.sub li{margin:0 0 3px;padding:0 0 0 16px;position:relative;line-height:1.45}ol.schema ul.sub li::before{content:"–";position:absolute;left:2px;color:var(--muted)}
 .subtabs{display:flex;gap:4px;margin:6px 0 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}.tab{border:0;background:transparent;padding:8px 14px;border-radius:10px 10px 0 0;cursor:pointer;font:inherit;color:var(--muted)}.tab:hover{color:var(--ink);background:var(--soft)}.tab.on{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--acc-ink)}.tab .muted{font-weight:400}
+.actsw{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;margin-left:14px;padding:3px;background:var(--soft);border:1px solid var(--line);border-radius:10px}.actsw i{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);background:var(--paper);border-radius:7px;box-shadow:0 1px 3px rgba(0,0,0,.14);transition:transform .45s cubic-bezier(.65,0,.35,1)}.actsw[data-m="w"] i{transform:translateX(100%)}.actsw button{position:relative;border:0;background:transparent;padding:5px 12px;font:600 12.5px/1.1 var(--sans);color:var(--muted);cursor:pointer;transition:color .3s}.actsw button.on{color:var(--ink)}
 .segtabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;margin:10px 0 4px;background:var(--soft);border:1px solid var(--line);border-radius:12px}
 .segtabs .seg{position:relative;border:0;background:transparent;border-radius:9px;padding:9px 4px;font:600 13.5px/1.1 var(--sans);color:var(--muted);cursor:pointer;white-space:nowrap;overflow:visible}
 .segtabs .seg:hover{color:var(--ink)}
@@ -886,10 +887,11 @@ function finishAbg(key){ const e = S.abg[key]; if(key && e){ e.fin = today(); e.
 /* Tagesabfrage: jede Karte wird darin genau einmal abgefragt. Erledigt ist sie, sobald sie am oder nach dem Tag
    dieser Tagesabfrage bewertet wurde – auch nach 0 Uhr. Eine abgeschlossene Tagesabfrage startet nicht neu. */
 const taPending = it => { const p = S.progress.get(it.id); return !p || !p.last || p.last < it.tagesabfrage; };
-/* Tagesabfrage „Wiederholungen“: alle schon einmal gelernten, heute fälligen Karten (alle Bereiche und Typen).
+/* Tagesabfrage „Wiederholungen“: alle schon einmal gelernten, heute fälligen Karten (alle Bereiche; Fälle nur über
+   Fallprüfung → Datumszeile oder über das Pensum, nie automatisch).
    Karten, die in ihrer Datums-Zeile noch zum ersten Mal dran sind, bleiben dort. */
 const WDH_KEY = () => "wdh:"+today();
-function wdhList(){ const o = isOpenIn("tages:"+WDH_KEY()); return [...S.items.values()].filter(i=>!isNew(i) && o(i) && !i.nurTagesabfrage && !(i.tagesabfrage && taPending(i))).sort((a,b)=>priority(b)-priority(a)); }
+function wdhList(){ const o = isOpenIn("tages:"+WDH_KEY()); return [...S.items.values()].filter(i=>i.type!=="case" && !isNew(i) && o(i) && !i.nurTagesabfrage && !(i.tagesabfrage && taPending(i))).sort((a,b)=>priority(b)-priority(a)); }
 /* Tägliches Pensum: nur Karten, die noch nie gelernt wurden – ohne die, die schon über eine Tagesabfrage-Zeile
    oder eine aktuelle Fallabfrage eingeplant sind. Ab dem zweiten Mal laufen sie über die Wiederholungen. */
 const fallAktIds = () => new Set(REIHEN.flatMap(r=>fallAktuell(r).flatMap(g=>g.items.map(i=>i.id))));
@@ -2195,16 +2197,55 @@ function curveChart(c){
     <text x="${x(ex)}" y="${H-10}" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--ink)">Examen</text>
   </svg>`;
 }
-function activityChart(days){
-  const W=760, H=200, L=30, R=10, T=14, B=26, n=days.length, max = Math.max(5, ...days.map(d=>d.n));
-  const bw = (W-L-R)/n, y = v => T + (H-T-B)*(1 - v/max);
+/* Aktivität: Monatsansicht (30 Tage, Wochentag + Datum an jedem Balken) und Wochenansicht (7 Tage, Werte an den Balken).
+   Umschalten animiert: Balken, Linie und Achse gleiten in die neue Lage. */
+let actMode = "m";
+const ACT = {W:760, H:214, L:30, R:10, T:20, B:42};
+function actGeom(days, mode){
+  const {W,H,L,R,T,B} = ACT, n = days.length, k = mode==="w" ? 7 : n, off = n-k;
+  const max = Math.max(5, ...days.slice(off).map(d=>d.n)), bw = (W-L-R)/k, y = v => T + (H-T-B)*(1 - v/max);
   const ma = days.map((d,i)=>{ const s = days.slice(Math.max(0,i-6), i+1); return s.reduce((a,b)=>a+b.n,0)/s.length; });
-  const line = ma.map((v,i)=>(i?"L":"M")+(L+bw*i+bw/2).toFixed(1)+","+y(v).toFixed(1)).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" class="curve" role="img" aria-label="Gelernte Karten pro Tag">
-    ${[0, Math.round(max/2), max].map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-5}" y="${y(v)+4}" text-anchor="end" font-size="10.5" fill="var(--muted)">${v}</text>`).join("")}
-    ${days.map((d,i)=>`<rect x="${(L+bw*i+bw*0.15).toFixed(1)}" y="${y(d.n).toFixed(1)}" width="${(bw*0.7).toFixed(1)}" height="${Math.max(0,(H-B)-y(d.n)).toFixed(1)}" rx="3" fill="${d.d===today()?"var(--acc)":"var(--moss)"}" opacity="${d.d===today()?1:.55}"><title>${toDate(d.d).toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"short"})}: ${d.n}</title></rect>${i%5===0||d.d===today()?`<text x="${(L+bw*i+bw/2).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="var(--muted)">${d.d===today()?"heute":toDate(d.d).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})}</text>`:""}`).join("")}
-    <path d="${line}" stroke="var(--acc-ink)" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+  const fr = mode==="w" ? .24 : .14;
+  const bars = days.map((d,i)=>{ const j = i-off; if(j<0) return {x:L, w:0, y:H-B, h:0, o:0, cx:L+bw/2};
+    return {x:L+bw*j+bw*fr, w:bw*(1-2*fr), y:y(d.n), h:Math.max(0,(H-B)-y(d.n)), o:1, cx:L+bw*j+bw/2}; });
+  const pts = ma.map((v,i)=>({x:bars[Math.max(i,off)].cx, y:i<off ? y(ma[off]) : y(v)}));
+  return {bars, pts, max, y, bw, off};
+}
+function actGrid(g, mode){ const {W,L,R} = ACT;
+  return `<g class="actgrid" data-m="${mode}" style="opacity:${actMode===mode?1:0}">${[0, Math.round(g.max/2), g.max].map(v=>`<line x1="${L}" x2="${W-R}" y1="${g.y(v)}" y2="${g.y(v)}" stroke="var(--line)"/><text x="${L-5}" y="${g.y(v)+4}" text-anchor="end" font-size="10.5" fill="var(--muted)">${v}</text>`).join("")}</g>`; }
+function actLabels(days, g, mode){ const {H,B} = ACT, t = today();
+  const wd = d => toDate(d).toLocaleDateString("de-DE",{weekday:"short"}).replace(".","").slice(0,2);
+  const we = d => { const x = toDate(d).getDay(); return x===0||x===6; };
+  const items = days.map((d,i)=>{ if(i<g.off) return ""; const cx = g.bars[i].cx, col = d.d===t ? "var(--acc-ink)" : we(d.d) ? "var(--ink)" : "var(--muted)", fw = d.d===t||mode==="w" ? 700 : 500;
+    if(mode==="m") return `<text x="${cx.toFixed(1)}" y="${H-B+14}" text-anchor="middle" font-size="9.5" font-weight="${fw}" fill="${col}">${wd(d.d)}</text><text x="${cx.toFixed(1)}" y="${H-B+26}" text-anchor="middle" font-size="9.5" fill="${col}">${toDate(d.d).getDate()}.</text>`;
+    return `<text x="${cx.toFixed(1)}" y="${H-B+16}" text-anchor="middle" font-size="12" font-weight="700" fill="${col}">${d.d===t?"Heute":toDate(d.d).toLocaleDateString("de-DE",{weekday:"long"})}</text><text x="${cx.toFixed(1)}" y="${H-B+31}" text-anchor="middle" font-size="11" fill="var(--muted)">${toDate(d.d).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})}</text>${d.n?`<text x="${cx.toFixed(1)}" y="${(g.bars[i].y-7).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">${d.n}</text>`:""}`; }).join("");
+  return `<g class="actlab" data-m="${mode}" style="opacity:${actMode===mode?1:0}">${items}</g>`; }
+const actPath = pts => pts.map((p,i)=>(i?"L":"M")+p.x.toFixed(1)+","+p.y.toFixed(1)).join("");
+function activityChart(days){
+  const {W,H} = ACT, gm = actGeom(days,"m"), gw = actGeom(days,"w"), g = actMode==="w" ? gw : gm, t = today();
+  return `<svg viewBox="0 0 ${W} ${H}" class="curve actsvg" role="img" aria-label="Gelernte Karten pro Tag">
+    ${actGrid(gm,"m")}${actGrid(gw,"w")}
+    ${days.map((d,i)=>{ const b = g.bars[i]; return `<rect class="actbar" x="${b.x.toFixed(1)}" y="${b.y.toFixed(1)}" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" opacity="${b.o*(d.d===t?1:.55)}" rx="3" fill="${d.d===t?"var(--acc)":"var(--moss)"}"><title>${toDate(d.d).toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"})}: ${d.n} ${d.n===1?"Karte":"Karten"}</title></rect>`; }).join("")}
+    <path class="actline" d="${actPath(g.pts)}" stroke="var(--acc-ink)" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+    ${actLabels(days,gm,"m")}${actLabels(days,gw,"w")}
   </svg>`;
+}
+function animAct(mode){
+  if(mode===actMode) return; const from = actMode; actMode = mode;
+  document.querySelectorAll(".actsw button").forEach(b=>b.classList.toggle("on", b.dataset.m===mode));
+  const sw = document.querySelector(".actsw"); if(sw) sw.dataset.m = mode;
+  const svg = document.querySelector(".actsvg"), days = window._actDays; if(!svg || !days) return;
+  const A = actGeom(days, from), Z = actGeom(days, mode), rects = svg.querySelectorAll(".actbar"), line = svg.querySelector(".actline"), t0 = performance.now();
+  const dur = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 520, ease = x => x<.5 ? 4*x*x*x : 1-Math.pow(-2*x+2,3)/2, lerp = (a,b,k)=>a+(b-a)*k, td = today();
+  const fades = [...svg.querySelectorAll(".actgrid,.actlab")];
+  const step = now => { const k = ease(Math.min(1,(now-t0)/dur));
+    rects.forEach((r,i)=>{ const a = A.bars[i], z = Z.bars[i], base = days[i].d===td ? 1 : .55;
+      r.setAttribute("x", lerp(a.x,z.x,k).toFixed(1)); r.setAttribute("width", lerp(a.w,z.w,k).toFixed(1));
+      r.setAttribute("y", lerp(a.y,z.y,k).toFixed(1)); r.setAttribute("height", lerp(a.h,z.h,k).toFixed(1)); r.setAttribute("opacity", (lerp(a.o,z.o,k)*base).toFixed(2)); });
+    line.setAttribute("d", actPath(A.pts.map((p,i)=>({x:lerp(p.x,Z.pts[i].x,k), y:lerp(p.y,Z.pts[i].y,k)}))));
+    fades.forEach(g=>{ const on = g.dataset.m===mode; g.style.opacity = on ? Math.max(0,(k-.45)/.55) : Math.max(0,1-k/.45); });
+    if(k<1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
 }
 function vStats(){
   const all = [...S.items.values()], t = today();
@@ -2212,7 +2253,7 @@ function vStats(){
   const days = []; for(let d=29; d>=0; d--){ const dd = addDays(t,-d); days.push({d:dd, n:S.log.days[dd]||0}); }
   const wk = days.slice(-7).reduce((a,b)=>a+b.n,0), prev = days.slice(-14,-7).reduce((a,b)=>a+b.n,0);
   const trend = prev ? Math.round((wk-prev)/prev*100) : (wk ? 100 : 0);
-  const active = days.filter(d=>d.n).length;
+  const active = days.filter(d=>d.n).length; window._actDays = days;
   const c = curveData(), T4 = tierStats(), n12 = c.now.n12, share = c.now.nAll ? Math.round(n12/c.now.nAll*100) : 0;
   const fc = []; for(let d=0; d<14; d++){ const day = addDays(t,d); fc.push(all.filter(i=>{ const p=S.progress.get(i.id); return p && (d===0 ? p.due<=t : p.due===day); }).length); }
   const fmax = Math.max(1,...fc);
@@ -2235,7 +2276,7 @@ function vStats(){
     <div class="kpi"><b>${Math.round(pct12)} %</b><span>Tier 1+2 sicher</span></div>
     <div class="kpi"><b>${c.left}</b><span>Tage bis zum Examen</span></div>
   </div>
-  <section class="panel"><div class="row"><h3 style="margin:0">Aktivität der letzten 30 Tage</h3><span class="spacer"></span><span class="small muted">Linie: Schnitt der letzten 7 Tage · an ${active} von 30 Tagen gelernt · ${reviews} Wiederholungen insgesamt</span></div>
+  <section class="panel"><div class="row"><h3 style="margin:0">Aktivität</h3><div class="actsw" data-m="${actMode}" role="group" aria-label="Zeitraum"><i></i><button data-act="actmode" data-m="m" class="${actMode==="m"?"on":""}">30 Tage</button><button data-act="actmode" data-m="w" class="${actMode==="w"?"on":""}">7 Tage</button></div><span class="spacer"></span><span class="small muted">Linie: Schnitt der letzten 7 Tage · an ${active} von 30 Tagen gelernt · ${reviews} Wiederholungen insgesamt</span></div>
     <p style="margin:6px 0 0">${motiv}</p>${activityChart(days)}</section>
   <section class="panel" style="margin-top:18px"><div class="row"><h3 style="margin:0">Fortschritt und Hochrechnung</h3><span class="spacer"></span>
     <span class="legend" style="margin:0"><span><i style="background:var(--acc-ink)"></i>Tier 1+2</span><span><i style="background:var(--moss)"></i>alle Karten</span><span><i style="background:transparent;border:2px dotted var(--ink)"></i>Trend bis zum Examen</span></span></div>
@@ -2345,6 +2386,7 @@ async function doQuizlet(){
 document.addEventListener("click", async e=>{
   const b = e.target.closest("[data-act]"); if(!b) return;
   const a = b.dataset.act, id = b.dataset.id;
+  if(a==="actmode"){ animAct(b.dataset.m); return; }
   if(a==="gradeinfo"){ e.preventDefault(); e.stopPropagation(); const g = Number(b.dataset.g); gradeInfo = gradeInfo===g ? 0 : g; render(); return; }
   if(a==="cat"){ const t=b.dataset.t, c=S.settings.cats; S.settings.cats = c.includes(t) ? c.filter(x=>x!==t) : [...c,t]; saveSettings(); render(); }
   else if(a==="start"){ const n = Math.max(0, todayTarget()-newDoneToday()); startSession(buildQueue(S.settings.cats, n), {label:S.settings.pool==="zusatz"?"Hemmer-Zusatzfragen (neu)":"Neue Karten", kind:"pensum", key:today()}); }
