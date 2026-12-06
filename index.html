@@ -231,7 +231,8 @@ ol.schema .sh{font-weight:inherit}ol.schema ul.sub{list-style:none;margin:3px 0 
 .answer{margin-top:22px;padding-top:20px;position:relative}
 .answer::before{content:"";position:absolute;left:0;right:0;top:0;height:8px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='8' viewBox='0 0 40 8'%3E%3Cpath d='M0 4 Q10 0 20 4 T40 4' fill='none' stroke='%23C9B996' stroke-width='1.4'/%3E%3C/svg%3E") repeat-x;opacity:.9}
 .margin-norms{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}
-.searchnorms{margin:14px 0 4px}.searchnorms h3{margin-top:6px}
+.searchnorms{margin:14px 0 4px}
+.srcgroup{cursor:default}.srcgroup .r{align-self:center}.searchnorms h3{margin-top:6px}
 .links-line{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:16px}
 .lchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;font:600 12.5px/1.2 var(--sans);color:var(--tc);background:color-mix(in srgb,var(--tc) 14%,transparent);padding:6px 10px;border-radius:999px;text-decoration:none;cursor:pointer}
 .lchip .dot{width:7px;height:7px;border-radius:50%;background:var(--tc);flex:none}
@@ -477,7 +478,6 @@ mark.own-m{background:color-mix(in srgb,#F2D53C 55%,transparent);color:inherit;b
     <a class="brand" href="#aktuell" aria-label="Jura Garage, zu Aktuell" title="Jura Garage"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3c9 0 18 5 20 14s-2 21-11 25-21 2-26-6S1 16 7 10 15 3 24 3z" fill="var(--acc-soft)"/><path d="M24 3c9 0 18 5 20 14s-2 21-11 25-21 2-26-6S1 16 7 10 15 3 24 3z" fill="none" stroke="var(--acc-ink)" stroke-width="1.4" stroke-dasharray="2 3" opacity=".6"/><text x="24" y="33" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-size="26" font-weight="600" fill="var(--acc-ink)">§</text><path d="M35 9c3 0 5 2 5 5-3 0-5-2-5-5z" fill="var(--moss)"/></svg><b>Jura Garage</b></a>
     <nav class="tabs" id="tabs">
       <a href="#aktuell">Aktuell</a>
-      <a href="#suche">Suche</a>
       <a href="#bibliothek">Bibliothek</a>
       <a href="#problemkarten" title="Problemkarten">Problemkarten</a>
       <a href="#pruefung">Prüfung</a>
@@ -1111,7 +1111,7 @@ function go(h){ if(location.hash.slice(1)===h) render(); else location.hash = h;
 window.addEventListener("hashchange", ()=>{ editing = editNext; editNext = null; draftLinksInit = false; render(); window.scrollTo(0,0); });
 let editNext = null, backToSession = false;
 function setNav(r){
-  const base = r.startsWith("e-") ? "bibliothek" : r.startsWith("n-") ? "suche" : r==="lernen" ? (session&&session.exam?"pruefung":"aktuell") : r==="neu" ? "bibliothek" : r;
+  const base = r.startsWith("e-") ? "bibliothek" : r.startsWith("n-") ? "bibliothek" : r==="lernen" ? (session&&session.exam?"pruefung":"aktuell") : r==="neu" ? "bibliothek" : r;
   document.querySelectorAll("#tabs a").forEach(a=>{ if(a.getAttribute("href")==="#"+base) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
 }
 function render(){
@@ -1120,9 +1120,9 @@ function render(){
   if(S.needLogin){ M.innerHTML = vLogin(); const m = $("#l-mail"); if(m && !m.value) m.focus(); return; }
   if(!S.ready){ M.innerHTML = '<p class="muted">Lade Kartei …</p>'; return; }
   if(r==="aktuell") M.innerHTML = vAktuell();
-  else if(r==="suche") { M.innerHTML = vSuche(); const i=$("#bigq"); i.value = searchQ; i.focus(); runSearch(); }
+  else if(r==="suche") { location.replace("#bibliothek"); return; }
   else if(r==="bibliothek") M.innerHTML = vBib();
-  else if(r==="normen") { location.replace("#suche"); return; }
+  else if(r==="normen") { location.replace("#bibliothek"); return; }
   else if(r==="problemkarten") M.innerHTML = vProblem();
   else if(r==="pruefung") M.innerHTML = vPruefung();
   else if(r==="statistik") M.innerHTML = vStats();
@@ -1726,23 +1726,111 @@ async function sendChat(id, text){
 }
 
 /* ---------- Ansicht: Suche ---------- */
-let searchQ = "";
-function vSuche(){
-  return `<h1>Suche</h1>
-    <input id="bigq" class="bigsearch" type="search" placeholder="Stichwort oder Norm, z. B. Außenbereich, Art. 3 GG, § 35 BauGB" aria-label="Suchbegriff">
-    <div id="results"></div>`;
+/* ---------- Suche: Schlagwortsuche mit Gewichtung ----------
+   Sucht in Titel, Schlagwörtern, Quelle/Fall (z. B. „Hemmer Hauptkurs BGB AT, Fall 17“, „Klausur 2136“), Normen, Rechtsgebiet und Text.
+   Alle Begriffe müssen vorkommen (sonst ähnliche Treffer). Wörter werden als Wortanfang gesucht und leicht gekürzt
+   („gestörten“ findet „gestörte“), Zahlen exakt („Fall 17“ findet nicht „Fall 170“), Abkürzungen über SEARCH_SYN. */
+const SEARCH_SYN = [
+  ["bgb at","zivilrecht at","allgemeiner teil des bgb"], ["schuldr at","schr at","schuldrecht at"], ["schuldr bt","schr bt","schuldrecht bt"],
+  ["sar","sachenr","sachenrecht"], ["zpo","zivilprozessrecht"], ["stpo","strafprozessrecht"], ["vwgo","verwaltungsprozessrecht"],
+  ["stgb at","strafrecht at"], ["stgb bt","strafrecht bt"], ["polr","pag","polizei- und sicherheitsrecht","polizeirecht"],
+  ["klk","klausurenkurs"], ["hk","hauptkurs"], ["ukk","uni-klausurenkurs"], ["va","verwaltungsakt"], ["gg","grundgesetz"],
+  ["gesr","gesellschaftsrecht"], ["arbr","arbeitsrecht"], ["eur","europarecht"], ["kommr","kommunalrecht"], ["baur","baurecht"]
+].map(g=>g.map(fold));
+const SEARCH_STOP = new Set(["der","die","das","den","dem","des","und","oder","im","in","zu","zur","zum","von","vom","mit","bei","ein","eine","einer","eines","einem","auf","fur","an","am","ist","sind","wie","was"]);
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function termRe(alt){
+  // Phrase aus Wörtern/Zahlen: jedes Wort als Wortanfang, Zahlen exakt, Zwischenraum flexibel
+  const parts = alt.split(/\s+/).filter(Boolean).map(w=>{
+    if(/^\d+[a-z]?$/.test(w)) return reEsc(w)+"(?![0-9])";
+    if(w.length<=2) return reEsc(w)+"(?![a-z0-9])";
+    return reEsc(w);
+  });
+  return "(?:^|[^a-z0-9])"+parts.join("[\\s,.:;/()\\-–]*");
 }
-function runSearch(){
-  const box = $("#results"); if(!box) return;
-  const toks = fold(searchQ).split(/\s+/).filter(Boolean);
-  if(!toks.length){ box.innerHTML = `${tagCloud()}<h2>Normen</h2>${normOverview()}`; return; }
-  const nHits = normOverview(toks);
-  const hits = [...S.items.values()].filter(it=>{ const h = hay(it); return toks.every(t=>h.includes(t)); })
-    .sort((a,b)=>{ const ta=fold(titleOf(a)), tb=fold(titleOf(b)); const sa=toks.some(t=>ta.includes(t))?1:0, sb=toks.some(t=>tb.includes(t))?1:0; return sb-sa || tierOf(a)-tierOf(b); });
-  if(!hits.length && nHits){ box.innerHTML = `<h2 style="margin-top:18px">Normen</h2>${nHits}`; return; }
-  if(!hits.length){ box.innerHTML = `<div class="panel empty">Kein Treffer für „${esc(searchQ)}“. Prüf die Schreibweise oder such nach einer Norm.</div>`; return; }
-  box.innerHTML = (nHits ? `<div class="searchnorms">${nHits}</div>` : "") + TKEYS.map(t=>{ const h = hits.filter(i=>i.type===t); if(!h.length) return "";
-    return `<h3>${TYPES_PL[t]} <span class="muted">${h.length}</span></h3><div class="list">${h.slice(0,80).map(i=>itemRow(i,toks)).join("")}</div>`; }).join("");
+function stem(w){ if(w.length>5 && !/\d/.test(w)){ const m = w.replace(/(nern|ner|ern|en|er|es|em|e|n|s)$/,""); if(m.length>=5) return m; } return w; }
+function parseQuery(q){
+  let f = " "+fold(q).replace(/[„“"]/g,'"')+" ";
+  const terms = [], hlw = new Set();
+  const add = (alts, label) => { terms.push({alts, re:new RegExp(alts.map(termRe).join("|")), label}); alts.forEach(a=>a.split(/\s+/).forEach(w=>{ if(w.length>1) hlw.add(w); })); };
+  f = f.replace(/"([^"]+)"/g, (_,ph)=>{ const w = ph.replace(/[^a-z0-9§ ]+/g," ").trim(); if(w) add([w], ph); return " "; });
+  for(const g of SEARCH_SYN){
+    for(const v of [...g].sort((a,b)=>b.length-a.length)){
+      const re = new RegExp("(^|[^a-z0-9])"+reEsc(v)+"(?![a-z0-9])");
+      if(re.test(f)){ add(g, v); f = f.replace(re, "$1 "); break; }
+    }
+  }
+  f = f.replace(/\b(fall|klausur|nr|teil|kw)\s+(\d+[a-z]?)\b/g, (_,a,b)=>{ add([a+" "+b], a+" "+b); return " "; });
+  for(let w of f.split(/[^a-z0-9§]+/)){
+    w = w.replace(/§/g,""); if(!w || SEARCH_STOP.has(w)) continue;
+    if(w==="art" || w==="abs" || w==="s" || w==="nr") continue;
+    add([stem(w)], w);
+  }
+  const phrase = fold(q).replace(/["„“]/g,"").replace(/\s+/g," ").trim();
+  return {terms, hl:[...hlw].map(stem), phrase};
+}
+const searchCache = new WeakMap();
+function searchFields(it){
+  let c = searchCache.get(it); if(c) return c;
+  const fa = fallOf(it) || {}, nz = it.notiz || {};
+  c = {
+    title: fold(titleOf(it)||""),
+    tags: fold((it.tags||[]).join(" | ")),
+    src: fold([it.source, fa.reihe, fa.name, fa.titel, fa.nr?("klausur "+fa.nr):"", nz.datei, nz.reihe, nz.klausur].filter(Boolean).join(" | ")),
+    norms: fold((it.norms||[]).join(" | ")),
+    area: fold(it.area||""),
+    body: fold([bodyText(it), (it.merkmale||[]).join(" "), (it.gliederung||[]).join(" "), it.hinweis||"", it.mnemonic||""].join(" "))
+  };
+  searchCache.set(it, c); return c;
+}
+const SEARCH_W = {title:10, tags:8, src:7, norms:6, area:5, body:2};
+function scoreItem(it, Q){
+  const f = searchFields(it); let score = 0, hit = 0;
+  for(const t of Q.terms){
+    let best = 0; for(const k in SEARCH_W){ if(SEARCH_W[k]>best && t.re.test(f[k])) best = SEARCH_W[k]; }
+    if(best){ hit++; score += best; }
+  }
+  if(!hit) return null;
+  if(Q.phrase.length>3){ if(f.title.includes(Q.phrase)) score += 15; else if(f.tags.includes(Q.phrase)) score += 12; else if(f.src.includes(Q.phrase)) score += 8; }
+  score += (5 - tierOf(it)) * 0.5;
+  return {it, score, hit};
+}
+function searchItems(q, pool){
+  const Q = parseQuery(q); if(!Q.terms.length) return {Q, hits:[], loose:false};
+  const res = []; for(const it of (pool || S.items.values())){ const r = scoreItem(it, Q); if(r) res.push(r); }
+  let hits = res.filter(r=>r.hit===Q.terms.length), loose = false;
+  if(!hits.length && Q.terms.length>1){ const mx = Math.max(0, ...res.map(r=>r.hit)); if(mx>=Math.ceil(Q.terms.length/2)){ hits = res.filter(r=>r.hit===mx); loose = true; } }
+  hits.sort((a,b)=>b.score-a.score);
+  return {Q, hits, loose};
+}
+let searchGroups = [];
+function srcGroupsOf(hits, Q){
+  // Quellen/Fälle, bei denen ein Suchbegriff in der Quelle trifft (z. B. alle Karten aus „Hauptkurs BGB AT, Fall 17“)
+  const m = new Map();
+  for(const h of hits){
+    const f = searchFields(h.it); if(!Q.terms.some(t=>t.re.test(f.src))) continue;
+    const fa = fallOf(h.it); const key = fa && fa.key ? fa.key : (h.it.source||"").replace(/\s*\((Wiederholungs|Vertiefungs)fragen\)/i,"");
+    if(!key) continue;
+    if(!m.has(key)) m.set(key, {key, label: fa && (fa.titel||fa.name) ? [fa.reihe, fa.name, fa.titel].filter(Boolean).join(" · ") : key, ids:[], score:0});
+    const g = m.get(key); g.ids.push(h.it.id); g.score += h.score;
+  }
+  return [...m.values()].sort((a,b)=>b.score-a.score);
+}
+let searchQ = "";
+function runSearch(){ const box = $("#results"); if(box) box.innerHTML = bibBody(); }
+function searchHtml(pool){
+  const {Q, hits, loose} = searchItems(searchQ, pool);
+  const nToks = fold(searchQ).split(/\s+/).filter(t=>t && !SEARCH_STOP.has(t));
+  const nHits = nToks.length ? normOverview(nToks) : "";
+  if(!hits.length) return nHits ? `<h2 style="margin-top:18px">Normen</h2>${nHits}` : `<div class="panel empty" style="margin-top:14px">Kein Treffer für „${esc(searchQ)}“${bibFiltered()?" in der gewählten Auswahl":""}. Prüf die Schreibweise, lass ein Wort weg${bibFiltered()?" oder setz die Filter zurück":""}.</div>`;
+  const toks = Q.hl;
+  searchGroups = srcGroupsOf(hits, Q).filter(g=>g.ids.length>=2).slice(0,8);
+  const groups = searchGroups.length ? `<h3>Fälle und Quellen <span class="muted">${searchGroups.length}</span></h3><div class="list">${searchGroups.map((g,i)=>`<div class="item srcgroup" style="--tc:var(--clay)"><span class="k">Quelle</span><span><div class="t">${hl(g.label, toks)}</div><div class="s">${g.ids.length} Einträge</div></span><span class="r"><button class="btn small" data-act="srcgroup" data-i="${i}">Abfragen</button></span></div>`).join("")}</div>` : "";
+  const order = /\b(fall|klausur|klk|ukk)\b/.test(fold(searchQ)) ? ["case","schema","def","card"] : TKEYS;
+  const list = order.map(t=>{ const h = hits.filter(r=>r.it.type===t); if(!h.length) return "";
+    return `<h3>${TYPES_PL[t]} <span class="muted">${h.length}</span></h3><div class="list">${h.slice(0,80).map(r=>itemRow(r.it,toks)).join("")}</div>${h.length>80?`<p class="small muted">Die besten 80 von ${h.length} angezeigt.</p>`:""}`; }).join("");
+  return (loose ? `<div class="hint" style="margin-top:14px"><span>Kein Eintrag enthält alle Begriffe. Das sind die ähnlichsten Treffer.</span></div>` : `<p class="small muted" style="margin:12px 0 0">${hits.length} Treffer${bibFiltered()?" in der gewählten Auswahl":""}</p>`)
+    + (nHits ? `<div class="searchnorms">${nHits}</div>` : "") + groups + list;
 }
 function tagCloud(){
   const m = new Map(); for(const it of S.items.values()) for(const t of (it.tags||[])) m.set(t,(m.get(t)||0)+1);
@@ -1782,25 +1870,32 @@ function bibReihe(r, ids, toks){
   return gs.map(g=>`<section class="fgroup"><div class="row" style="gap:8px;align-items:baseline;margin:22px 0 6px"><span class="tag-reihe">${esc(fallLabel(g))}</span>${akt.has(g.key)?`<span class="stpill part">in der Fallabfrage</span>`:""}<h3 style="margin:0;font-size:17px">${esc(fallTitle(g))}</h3><span class="spacer"></span><button class="btn small" data-act="fall" data-k="${esc(g.key)}">Abfragen</button></div>
     <div class="list">${g.shown.map(i=>itemRow(i,toks)).join("")}</div></section>`).join("");
 }
-function vBib(){
-  const ar = areas();
-  let list = [...S.items.values()].filter(i=>(!bib.type||i.type===bib.type)&&(!bib.cat||CATS[bib.cat][1](i))&&(!bib.area||i.area===bib.area)&&(!bib.fix||(i.suggestion&&i.suggestion.status==="offen"))&&(!bib.star||i.star));
-  const toks = fold(bib.q).split(/\s+/).filter(Boolean);
-  if(toks.length) list = list.filter(i=>{ const h=hay(i); return toks.every(t=>h.includes(t)); });
+let bibExtra = false;
+const bibFiltered = () => !!(bib.type || bib.cat || bib.area || bib.fix || bib.star);
+function bibList(){ return [...S.items.values()].filter(i=>(!bib.type||i.type===bib.type)&&(!bib.cat||CATS[bib.cat][1](i))&&(!bib.area||i.area===bib.area)&&(!bib.fix||(i.suggestion&&i.suggestion.status==="offen"))&&(!bib.star||i.star)); }
+function bibBody(){
+  const list = bibList();
+  if(fold(searchQ).trim()) return searchHtml(list);
   list.sort(bib.sort==="rel" ? (a,b)=>tierOf(a)-tierOf(b)||titleOf(a).localeCompare(titleOf(b),"de") : bib.sort==="due" ? (a,b)=>((S.progress.get(a.id)||{}).due||"0").localeCompare((S.progress.get(b.id)||{}).due||"0") : (a,b)=>titleOf(a).localeCompare(titleOf(b),"de"));
-  return `<div class="row"><h1>Bibliothek</h1><span class="spacer"></span>${list.some(i=>i.star)?`<button class="btn" data-act="learnstar">★ ${list.filter(i=>i.star).length} Sternkarten abfragen</button>`:""}<a class="btn primary" href="#neu">Eintrag anlegen</a></div>
-  <p class="sub">${S.items.size} Einträge: ${TKEYS.map(t=>[...S.items.values()].filter(i=>i.type===t).length+" "+TYPES_PL[t]).join(", ")}.</p>
-  <div class="subtabs" role="tablist">${[["", "Alle Einträge", S.items.size], ["hemmer-zusatz", "Hemmer-Zusatzfragen", [...S.items.values()].filter(CATS["hemmer-zusatz"][1]).length], ...REIHEN.map(r=>["reihe:"+r, CATS["reihe:"+r][0], reiheGroups(r).length+" Klausuren"]), ["notizen", "Meine Notizen", notizGroups().length+" Notizen"]].map(([k,l,n])=>`<button role="tab" class="tab ${bib.cat===k?"on":""}" aria-selected="${bib.cat===k}" data-act="bibtab" data-t="${k}">${l} <span class="muted">${n}</span></button>`).join("")}</div>
+  const extra = `<div style="margin:12px 0 4px"><button class="linkbtn small" data-act="bibextra">${bibExtra?"Schlagwörter und Normen ausblenden":"Schlagwörter und Normen anzeigen"}</button></div>${bibExtra?`<div class="panel" style="margin-bottom:16px">${tagCloud()}<h3>Normen</h3>${normOverview()}</div>`:""}`;
+  return extra + (bib.cat==="notizen" ? bibNotiz(new Set(list.map(i=>i.id))) : bib.cat.startsWith("reihe:") ? bibReihe(bib.cat.slice(6), new Set(list.map(i=>i.id)), []) : list.length ? `<div class="list">${list.slice(0,400).map(i=>itemRow(i)).join("")}</div>${list.length>400?`<p class="small muted">Die ersten 400 von ${list.length} angezeigt. Grenze die Auswahl mit den Filtern ein oder such oben.</p>`:""}` : `<div class="panel empty">Keine Einträge für diese Auswahl.</div>`);
+}
+function vBib(){
+  const ar = areas(), all = [...S.items.values()], stars = bibList().filter(i=>i.star).length;
+  return `<div class="row"><h1>Bibliothek</h1><span class="spacer"></span>${stars?`<button class="btn" data-act="learnstar">★ ${stars} Sternkarten abfragen</button>`:""}<a class="btn primary" href="#neu">Eintrag anlegen</a></div>
+  <p class="sub">${S.items.size} Einträge: ${TKEYS.map(t=>all.filter(i=>i.type===t).length+" "+TYPES_PL[t]).join(", ")}.</p>
+  <input id="bigq" class="bigsearch" type="search" value="${esc(searchQ)}" placeholder="Suchen: Begriff, Fall oder Norm – z. B. gestörte Gesamtschuld, Hemmer Fall 17 BGB AT, § 35 BauGB" aria-label="Suchen" autocomplete="off">
+  <div class="subtabs" role="tablist" style="margin-top:14px">${[["", "Alle Einträge", S.items.size], ["hemmer-zusatz", "Hemmer-Zusatzfragen", all.filter(CATS["hemmer-zusatz"][1]).length], ...REIHEN.map(r=>["reihe:"+r, CATS["reihe:"+r][0], reiheGroups(r).length+" Klausuren"]), ["notizen", "Meine Notizen", notizGroups().length+" Notizen"]].map(([k,l,n])=>`<button role="tab" class="tab ${bib.cat===k?"on":""}" aria-selected="${bib.cat===k}" data-act="bibtab" data-t="${k}">${l} <span class="muted">${n}</span></button>`).join("")}</div>
   <div class="filters">
     <select data-bib="type" aria-label="Art"><option value="">Alle Arten</option>${TKEYS.map(t=>`<option value="${t}" ${bib.type===t?"selected":""}>${TYPES_PL[t]}</option>`).join("")}</select>
-    <select data-bib="cat" aria-label="Kategorie"><option value="">Alle Kategorien</option>${Object.entries(CATS).map(([k,v])=>`<option value="${k}" ${bib.cat===k?"selected":""}>${v[0]} (${[...S.items.values()].filter(v[1]).length})</option>`).join("")}</select>
+    <select data-bib="cat" aria-label="Kategorie"><option value="">Alle Kategorien</option>${Object.entries(CATS).map(([k,v])=>`<option value="${k}" ${bib.cat===k?"selected":""}>${v[0]} (${all.filter(v[1]).length})</option>`).join("")}</select>
     <select data-bib="area" aria-label="Rechtsgebiet"><option value="">Alle Rechtsgebiete</option>${ar.map(a=>`<option ${bib.area===a?"selected":""}>${esc(a)}</option>`).join("")}</select>
-    <select data-bib="sort" aria-label="Sortierung"><option value="rel" ${bib.sort==="rel"?"selected":""}>Nach Tier</option><option value="due" ${bib.sort==="due"?"selected":""}>Nach Fälligkeit</option><option value="abc" ${bib.sort==="abc"?"selected":""}>Alphabetisch</option></select>
-    <input data-bib="q" type="search" placeholder="Filtern" value="${esc(bib.q)}" aria-label="Filtern">
-    <label class="switch"><input type="checkbox" data-bib="star" ${bib.star?"checked":""}> nur ★ Sterne (${[...S.items.values()].filter(i=>i.star).length})</label>
+    <select data-bib="sort" aria-label="Sortierung" ${fold(searchQ).trim()?'disabled title="Bei einer Suche wird nach Relevanz sortiert"':""}><option value="rel" ${bib.sort==="rel"?"selected":""}>Nach Tier</option><option value="due" ${bib.sort==="due"?"selected":""}>Nach Fälligkeit</option><option value="abc" ${bib.sort==="abc"?"selected":""}>Alphabetisch</option></select>
+    <label class="switch"><input type="checkbox" data-bib="star" ${bib.star?"checked":""}> nur ★ Sterne (${all.filter(i=>i.star).length})</label>
     <label class="switch"><input type="checkbox" data-bib="fix" ${bib.fix?"checked":""}> nur mit Korrekturvorschlag</label>
+    ${bibFiltered()?`<button class="linkbtn small" data-act="bibreset">Filter zurücksetzen</button>`:""}
   </div>
-  ${bib.cat==="notizen" ? bibNotiz(new Set(list.map(i=>i.id))) : bib.cat.startsWith("reihe:") ? bibReihe(bib.cat.slice(6), new Set(list.map(i=>i.id)), toks) : list.length ? `<div class="list">${list.slice(0,400).map(i=>itemRow(i,toks)).join("")}</div>${list.length>400?`<p class="small muted">Die ersten 400 von ${list.length} angezeigt. Grenze die Auswahl mit den Filtern ein.</p>`:""}` : `<div class="panel empty">Keine Einträge für diese Auswahl.</div>`}`;
+  <div id="results">${bibBody()}</div>`;
 }
 
 /* ---------- Ansicht: Detail ---------- */
@@ -1975,9 +2070,9 @@ function normOverview(filterToks){
 function vNorm(slug){
   const idx = normIndex(); let name = null, list = [];
   for(const [n,l] of idx) if(normSlug(n)===slug){ name = n; list = l; break; }
-  if(!name) return `<h1>Norm nicht gefunden</h1><a class="btn" href="#suche">Zur Suche</a>`;
+  if(!name) return `<h1>Norm nicht gefunden</h1><a class="btn" href="#bibliothek">Zur Bibliothek</a>`;
   const by = t => list.filter(i=>i.type===t);
-  return `<div class="crumbs"><a href="#suche">Suche</a> / Normen</div><div class="row"><h1>${esc(name)}</h1><span class="spacer"></span>${normUrl(name)?`<a class="btn" href="${normUrl(name)}" target="_blank" rel="noopener noreferrer">Gesetzestext ↗</a>`:""}<button class="btn primary" data-act="learnnorm" data-n="${esc(slug)}">Alles zu dieser Norm abfragen</button></div>
+  return `<div class="crumbs"><a href="#bibliothek">Bibliothek</a> / Normen</div><div class="row"><h1>${esc(name)}</h1><span class="spacer"></span>${normUrl(name)?`<a class="btn" href="${normUrl(name)}" target="_blank" rel="noopener noreferrer">Gesetzestext ↗</a>`:""}<button class="btn primary" data-act="learnnorm" data-n="${esc(slug)}">Alles zu dieser Norm abfragen</button></div>
   <p class="sub">${list.length} Einträge</p>
   ${TKEYS.map(t=>by(t).length?`<h3>${TYPES_PL[t]}</h3><div class="list">${by(t).map(i=>itemRow(i)).join("")}</div>`:"").join("")}`;
 }
@@ -2236,7 +2331,10 @@ document.addEventListener("click", async e=>{
   else if(a==="send"){ const box = e.target.closest(".chat"); sendChat(box.dataset.chat, $("#chatin").value); }
   else if(a==="ask"){ const box = e.target.closest(".chat"); sendChat(box.dataset.chat, b.dataset.q); }
   else if(a==="stop"){ const box = e.target.closest(".chat"); const c = chats.get(box.dataset.chat); if(c&&c.ctl) c.ctl.abort(); }
-  else if(a==="tag"){ searchQ = b.dataset.t; go("suche"); }
+  else if(a==="tag"){ searchQ = b.dataset.t; go("bibliothek"); }
+  else if(a==="bibextra"){ bibExtra = !bibExtra; runSearch(); }
+  else if(a==="bibreset"){ Object.assign(bib, {type:"", area:"", cat:"", fix:false, star:false}); render(); }
+  else if(a==="srcgroup"){ const g = searchGroups[Number(b.dataset.i)]; if(g) startSession(g.ids.map(x=>S.items.get(x)).filter(Boolean).sort((x,y)=>priority(y)-priority(x)).map(i=>i.id), {label:g.label}); }
   else if(a==="fixfilter"){ bib.fix = true; }
   else if(a==="learnone"){ const it = S.items.get(id); startSession([id], {label:TYPES[it.type]+" abfragen"}); }
   else if(a==="star"){ const it = S.items.get(id); if(!it) return; const c = clean(it); if(c.star) delete c.star; else c.star = true; await putItem(c); toast(c.star?"Mit Stern markiert":"Stern entfernt"); render(); }
@@ -2273,9 +2371,9 @@ document.addEventListener("input", e=>{
   if(t.id==="wtext" && session){ own.set(session.ids[session.idx], t.value); return; }
   if(t.id==="daily"){ $("#dailyOut").textContent = t.value; clearTimeout(t._tm); t._tm = setTimeout(()=>{ S.settings.todayDate = today(); S.settings.todayN = Number(t.value); saveSettings(); render(); }, 350); }
   else if(t.dataset.act==="base"){ $("#baseOut").textContent = t.value; clearTimeout(t._tm); t._tm = setTimeout(()=>{ S.settings.base = Number(t.value); saveSettings(); }, 350); }
-  else if(t.id==="bigq"){ searchQ = t.value; runSearch(); }
-  else if(t.id==="quick"){ searchQ = t.value; if(route()!=="suche") go("suche"); else { const i=$("#bigq"); if(i) i.value=searchQ; runSearch(); } }
-  else if(t.dataset.bib==="q"){ bib.q = t.value; clearTimeout(t._tm); t._tm=setTimeout(()=>{ render(); const i=document.querySelector('[data-bib="q"]'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length);} },250); }
+  else if(t.id==="bigq"){ const was = !!fold(searchQ).trim(); searchQ = t.value; runSearch(); const sel = document.querySelector('[data-bib="sort"]'); if(sel) sel.disabled = !!fold(searchQ).trim(); }
+  else if(t.id==="quick"){ searchQ = t.value; if(route()!=="bibliothek") go("bibliothek"); else { const i=$("#bigq"); if(i) i.value=searchQ; runSearch(); } }
+  else if(false && t.dataset.bib==="q"){ bib.q = t.value; clearTimeout(t._tm); t._tm=setTimeout(()=>{ render(); const i=document.querySelector('[data-bib="q"]'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length);} },250); }
   else if(t.dataset.note==="q"){ noteQ = t.value; clearTimeout(t._tm); t._tm=setTimeout(()=>{ render(); const i=document.querySelector('[data-note="q"]'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length);} },250); }
   else if(t.dataset.ex==="n"){ exam.n = Number(t.value); $("#exOut").textContent = t.value; }
   else if(t.id==="f-link"){ const toks = fold(t.value).split(/\s+/).filter(Boolean); const d = $("#linkdrop");
@@ -2296,7 +2394,7 @@ document.addEventListener("change", async e=>{
 });
 document.addEventListener("keydown", e=>{
   const ae = document.activeElement; const typing = ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName);
-  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="f"){ e.preventDefault(); if(route()!=="suche") go("suche"); else { const i=$("#bigq"); i&&i.focus(); i&&i.select(); } return; }
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="f"){ e.preventDefault(); if(route()!=="bibliothek") go("bibliothek"); setTimeout(()=>{ const i=$("#bigq"); i&&i.focus(); i&&i.select(); },0); return; }
   if(ae && ae.id==="sktext" && e.key==="Enter" && (e.ctrlKey||e.metaKey)){ e.preventDefault(); const cur = session && S.items.get(session.ids[session.idx]); if(cur) checkCase(cur.id); return; }
   if(ae && ae.id==="noteq" && e.key==="Enter"){ e.preventDefault(); noteQuick(); return; }
   if(ae && ae.id==="n-title" && e.key==="Enter"){ e.preventDefault(); const b = document.querySelector('[data-act="notesave"]'); b && b.click(); return; }
@@ -2312,10 +2410,10 @@ document.addEventListener("keydown", e=>{
     if(e.key==="w" && !session.revealed){ const ta=$("#wtext"); if(ta){ e.preventDefault(); ta.focus(); } return; }
   }
   if(e.key==="k"){ const c=$("#chatin"); if(c && !c.disabled){ e.preventDefault(); c.focus(); } return; }
-  if(e.key==="/"){ e.preventDefault(); go("suche"); return; }
+  if(e.key==="/"){ e.preventDefault(); if(route()!=="bibliothek") go("bibliothek"); setTimeout(()=>{ const i=$("#bigq"); i&&i.focus(); },0); return; }
   if(e.key==="?"){ help(); return; }
   if(e.key==="d"){ cycleTheme(); return; }
-  const nav = {a:"aktuell", h:"aktuell", b:"bibliothek", n:"suche", p:"pruefung", s:"statistik"}[e.key];
+  const nav = {a:"aktuell", h:"aktuell", b:"bibliothek", n:"bibliothek", p:"pruefung", s:"statistik"}[e.key];
   if(nav && r!=="lernen"){ go(nav); }
 });
 function help(){
