@@ -2031,7 +2031,7 @@ function vEdit(it){
       <div class="field"><label for="f-kern">Wesentliche Bestandteile</label><textarea id="f-kern" placeholder="Ein Punkt pro Zeile">${esc((it&&it.kern||[]).join("\n"))}</textarea></div>
       <div class="field"><label for="f-problems">Problemschwerpunkte</label><textarea id="f-problems" style="min-height:150px" placeholder="Problem => Lösung (eine Zeile pro Problem)">${esc((it&&it.problems||[]).map(p=>p.frage+" => "+p.antwort).join("\n"))}</textarea><small>Je Zeile: Frage, dann „=>“, dann die Lösung.</small></div>`:""}
     <div class="two">
-      <div class="field"><label for="f-area">Rechtsgebiet</label><input id="f-area" list="arealist" value="${v("area")}"><datalist id="arealist">${ar.map(a=>`<option value="${esc(a)}">`).join("")}</datalist></div>
+      <div class="field"><label for="f-area">Rechtsgebiet</label><input id="f-area" list="arealist" value="${v("area")}"><datalist id="arealist">${[...new Set([...AREAS_HEMMER, ...ar])].map(a=>`<option value="${esc(a)}">`).join("")}</datalist></div>
       <div class="field"><label for="f-source">Quelle</label><input id="f-source" value="${v("source", t==="case"?"":"analog")}" placeholder="Quizlet, analog, Hemmer 2163 …"></div>
     </div>
     <div class="two">
@@ -2220,7 +2220,7 @@ function actLabels(days, g, mode){ const {H,B} = ACT, t = today();
   const we = d => { const x = toDate(d).getDay(); return x===0||x===6; };
   const items = days.map((d,i)=>{ if(i<g.off) return ""; const cx = g.bars[i].cx, col = d.d===t ? "var(--acc-ink)" : we(d.d) ? "var(--ink)" : "var(--muted)", fw = d.d===t||mode==="w" ? 700 : 500;
     if(mode==="m") return `<text x="${cx.toFixed(1)}" y="${H-B+14}" text-anchor="middle" font-size="9.5" font-weight="${fw}" fill="${col}">${wd(d.d)}</text><text x="${cx.toFixed(1)}" y="${H-B+26}" text-anchor="middle" font-size="9.5" fill="${col}">${toDate(d.d).getDate()}.</text>`;
-    return `<text x="${cx.toFixed(1)}" y="${H-B+16}" text-anchor="middle" font-size="12" font-weight="700" fill="${col}">${d.d===t?"Heute":toDate(d.d).toLocaleDateString("de-DE",{weekday:"long"})}</text><text x="${cx.toFixed(1)}" y="${H-B+31}" text-anchor="middle" font-size="11" fill="var(--muted)">${toDate(d.d).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})}</text>${d.n?`<text x="${cx.toFixed(1)}" y="${(g.bars[i].y-7).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">${d.n}</text>`:""}`; }).join("");
+    return `<text x="${cx.toFixed(1)}" y="${H-B+16}" text-anchor="middle" font-size="12" font-weight="700" fill="${col}">${d.d===t?"Heute":toDate(d.d).toLocaleDateString("de-DE",{weekday:"long"})}</text><text x="${cx.toFixed(1)}" y="${H-B+31}" text-anchor="middle" font-size="11" fill="var(--muted)">${toDate(d.d).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})}</text>${d.n?(g.bars[i].h>=30 ? `<text x="${cx.toFixed(1)}" y="${(g.bars[i].y+19).toFixed(1)}" text-anchor="middle" font-size="13.5" font-weight="700" fill="#fff">${d.n}</text>` : `<text x="${cx.toFixed(1)}" y="${(g.bars[i].y-8).toFixed(1)}" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--ink)" stroke="var(--paper)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${d.n}</text>`):""}`; }).join("");
   return `<g class="actlab" data-m="${mode}" style="opacity:${actMode===mode?1:0}">${items}</g>`; }
 const actPath = pts => pts.map((p,i)=>(i?"L":"M")+p.x.toFixed(1)+","+p.y.toFixed(1)).join("");
 function activityChart(days){
@@ -2259,7 +2259,16 @@ const AREA_RULES = [
   ["Zivilrecht","Zivilprozessrecht",/^(Zivilprozess|ZPO)|\/ ZPO/i],["Zivilrecht","Arbeitsrecht",/Arbeitsrecht/i],["Zivilrecht","Handels- und Gesellschaftsrecht",/Handel|Gesellschaft/i],
   ["Zivilrecht","Familien- und Erbrecht",/^(Familien|Erbrecht)/i],["Zivilrecht","BGB AT",/^(BGB AT|Zivilrecht AT|Zivilrecht – BGB AT|Zivilrecht \(BGB AT)/i],["Zivilrecht","Sachenrecht",/Sachen|Kreditsicherung|Vormerkung/i],
   ["Zivilrecht","Schuldrecht BT",/Schuldrecht BT|Kaufrecht|kauf/i],["Zivilrecht","Gesetzliche Schuldverhältnisse",/Delikt|Bereicherung|Gesetzliche Schuld|Straßenverkehr/i],["Zivilrecht","Schuldrecht AT",/Schuldrecht|Schaden/i]];
-const areaPath = a => { const r = AREA_RULES.find(x=>x[2].test(a||"")); return r ? [r[0], r[1]] : ["Zivilrecht","Zivilrecht (allgemein)"]; };
+/* Einheitliche Rechtsgebiete nach Hemmer-Hauptkurs (seit 06.12.2026 in der DB, alte Angabe in area_alt). Baum: Fach › Gruppe › Rechtsgebiet. */
+const AREA_TREE = {"BGB AT":["Zivilrecht","BGB AT"], "Schuldrecht AT":["Zivilrecht","Schuldrecht"], "Schuldrecht BT I":["Zivilrecht","Schuldrecht"], "Schuldrecht BT II":["Zivilrecht","Schuldrecht"],
+  "Sachenrecht":["Zivilrecht","Sachenrecht"], "Familien- und Erbrecht":["Zivilrecht","Familien- und Erbrecht"], "Handels- und Gesellschaftsrecht":["Zivilrecht","Handels- und Gesellschaftsrecht"],
+  "Arbeitsrecht":["Zivilrecht","Arbeitsrecht"], "Zivilprozessrecht":["Zivilrecht","Zivilprozessrecht"],
+  "Strafrecht AT":["Strafrecht","Strafrecht AT und BT"], "Strafrecht BT":["Strafrecht","Strafrecht AT und BT"], "Strafprozessrecht":["Strafrecht","Strafprozessrecht"],
+  "Verfassungsrecht":["Öffentliches Recht","Verfassungsrecht"], "Verwaltungsrecht":["Öffentliches Recht","Verwaltungsrecht AT und Prozessrecht"],
+  "Baurecht":["Öffentliches Recht","Besonderes Verwaltungsrecht"], "Kommunalrecht":["Öffentliches Recht","Besonderes Verwaltungsrecht"], "Polizei- und Sicherheitsrecht":["Öffentliches Recht","Besonderes Verwaltungsrecht"],
+  "Staatshaftungsrecht":["Öffentliches Recht","Staatshaftungsrecht"], "Europarecht":["Öffentliches Recht","Europarecht"]};
+const AREAS_HEMMER = Object.keys(AREA_TREE);
+const areaPath = a => { if(AREA_TREE[a]) return AREA_TREE[a]; const r = AREA_RULES.find(x=>x[2].test(a||"")); return r ? [r[0], r[1]] : ["Zivilrecht","Zivilrecht (allgemein)"]; };
 function areaAgg(l){ const s = l.filter(sureOf).length, prob = l.filter(i=>(S.progress.get(i.id)||{}).leech).length, neu = l.filter(isNew).length, l12 = l.filter(i=>tierOf(i)<=2);
   return {n:l.length, s, prob, lern:l.length-s-prob-neu, n12:l12.length, s12:l12.filter(sureOf).length}; }
 const areaWeak = x => x.n12 ? x.s12/x.n12 : 1;
@@ -2275,7 +2284,7 @@ function areaTree(all){
   return [...tree].map(([f,G])=>{ const fl = [...G.values()].flatMap(A=>[...A.values()].flat());
       const gs = [...G].map(([g,A])=>{ const gl = [...A.values()].flat(), ax = areaAgg(gl);
         const leaves = [...A].map(([a,l])=>({a, x:areaAgg(l)})).sort((p,q)=>areaWeak(p.x)-areaWeak(q.x));
-        const only = leaves.length===1 && leaves[0].a===g;
+        const only = leaves.length===1 && (leaves[0].a===g || AREA_TREE[leaves[0].a]);
         return {w:areaWeak(ax), h: only ? `<div class="area leaf">${areaRow(g, ax, 1)}</div>`
           : det(f+"›"+g, leaves.map(v=>`<div class="area leaf">${areaRow(v.a, v.x, 2)}</div>`).join(""), areaRow(g, ax, 1), 1)}; }).sort((p,q)=>p.w-q.w);
       return {w:areaWeak(areaAgg(fl)), h:det(f, gs.map(x=>x.h).join(""), areaRow(f, areaAgg(fl), 0), 0)}; })
