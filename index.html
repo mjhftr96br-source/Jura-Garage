@@ -1885,8 +1885,7 @@ function vBib(){
   return `<div class="row"><h1>Bibliothek</h1><span class="spacer"></span>${stars?`<button class="btn" data-act="learnstar">★ ${stars} Sternkarten abfragen</button>`:""}<a class="btn primary" href="#neu">Eintrag anlegen</a></div>
   <p class="sub">${S.items.size} Einträge: ${TKEYS.map(t=>all.filter(i=>i.type===t).length+" "+TYPES_PL[t]).join(", ")}.</p>
   <input id="bigq" class="bigsearch" type="search" value="${esc(searchQ)}" placeholder="Suchen: Begriff, Fall oder Norm – z. B. gestörte Gesamtschuld, Hemmer Fall 17 BGB AT, § 35 BauGB" aria-label="Suchen" autocomplete="off">
-  <div class="subtabs" role="tablist" style="margin-top:14px">${[["", "Alle Einträge", S.items.size], ["hemmer-zusatz", "Hemmer-Zusatzfragen", all.filter(CATS["hemmer-zusatz"][1]).length], ...REIHEN.map(r=>["reihe:"+r, CATS["reihe:"+r][0], reiheGroups(r).length+" Klausuren"]), ["notizen", "Meine Notizen", notizGroups().length+" Notizen"]].map(([k,l,n])=>`<button role="tab" class="tab ${bib.cat===k?"on":""}" aria-selected="${bib.cat===k}" data-act="bibtab" data-t="${k}">${l} <span class="muted">${n}</span></button>`).join("")}</div>
-  <div class="filters">
+  <div class="filters" style="margin-top:14px">
     <select data-bib="type" aria-label="Art"><option value="">Alle Arten</option>${TKEYS.map(t=>`<option value="${t}" ${bib.type===t?"selected":""}>${TYPES_PL[t]}</option>`).join("")}</select>
     <select data-bib="cat" aria-label="Kategorie"><option value="">Alle Kategorien</option>${Object.entries(CATS).map(([k,v])=>`<option value="${k}" ${bib.cat===k?"selected":""}>${v[0]} (${all.filter(v[1]).length})</option>`).join("")}</select>
     <select data-bib="area" aria-label="Rechtsgebiet"><option value="">Alle Rechtsgebiete</option>${ar.map(a=>`<option ${bib.area===a?"selected":""}>${esc(a)}</option>`).join("")}</select>
