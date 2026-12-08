@@ -366,8 +366,9 @@ mark{background:color-mix(in srgb,var(--acc) 45%,transparent);color:inherit;bord
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .forecast{display:flex;align-items:flex-end;gap:6px;height:150px;padding-top:18px}
 .forecast div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;min-width:0}
-.forecast i{display:block;width:100%;max-width:30px;background:var(--moss);border-radius:10px 10px 4px 4px;min-height:3px}
-.forecast div:first-child i{background:var(--acc)}
+.forecast .fcbar{display:flex;flex-direction:column;width:100%;max-width:30px;border-radius:10px 10px 4px 4px;overflow:hidden;min-height:3px;background:var(--line)}
+.forecast .fcbar i{display:block;width:100%;min-height:2px}.forecast .fcbar i.w{background:var(--moss)}.forecast .fcbar i.ta{background:var(--acc)}
+.forecast div:first-child em{font-weight:700;color:var(--acc-ink)}
 .forecast span{font-size:11px;color:var(--muted);white-space:nowrap}
 .forecast em{font-style:normal;font-size:11.5px;font-variant-numeric:tabular-nums}
 
@@ -432,15 +433,20 @@ svg.curve{width:100%;height:auto;display:block;margin-top:10px}
 @keyframes micpulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--clay) 55%,transparent)}50%{box-shadow:0 0 0 6px transparent}}
 
 /* Status: offen (grau) / teilweise (gelb) / erledigt (grün) */
-.btn.st-open{background:color-mix(in srgb,var(--muted) 14%,var(--paper));border-color:color-mix(in srgb,var(--muted) 45%,transparent);color:var(--ink);font-weight:600}
-.btn.st-open:hover{background:color-mix(in srgb,var(--muted) 22%,var(--paper))}
+.btn.st-open{background:var(--paper);border-color:color-mix(in srgb,var(--acc) 60%,var(--line));color:var(--acc-ink);font-weight:600}
+.btn.st-open:hover{background:var(--acc-soft);border-color:var(--acc)}
 .btn.st-done{background:var(--ok);border-color:color-mix(in srgb,var(--ok) 70%,var(--ink));color:#fff;font-weight:600}
 .btn.st-done:disabled{opacity:.9;cursor:default}
-.btn.st-part{background:var(--acc);border-color:color-mix(in srgb,var(--acc) 70%,var(--ink));color:var(--on-acc);font-weight:600}
+.btn.st-part{background:var(--acc-soft) linear-gradient(var(--acc),var(--acc)) no-repeat left bottom/var(--p,0%) 4px;border-color:var(--acc);color:var(--acc-ink);font-weight:600;overflow:hidden}
+.btn.st-part{white-space:nowrap;flex:none}
+.btn.st-part .stn{background:var(--paper)}
+.btn.xdrop{padding:6px 9px;font-size:13px;line-height:1;margin-left:-6px;flex:none}
+.btn.st-part:hover{background-color:color-mix(in srgb,var(--acc) 30%,var(--acc-soft))}
+.btn.st-part .pi{display:inline-block;width:0;height:0;border-left:7px solid currentColor;border-top:5px solid transparent;border-bottom:5px solid transparent;margin-right:2px}
 :root[data-theme="dark"] .btn.st-done{color:#1A1813}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn.st-done{color:#1A1813}}
-.stn{display:inline-block;min-width:20px;padding:1px 7px;border-radius:999px;background:var(--muted);color:var(--paper);font-size:12.5px;line-height:1.4;text-align:center}
-.stpill{font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:999px}.stpill.part{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--acc-ink)}.stpill.open{background:color-mix(in srgb,var(--muted) 16%,transparent);color:var(--muted)}
+.stn{display:inline-block;min-width:20px;padding:1px 7px;border-radius:999px;background:var(--acc-soft);color:var(--acc-ink);font-size:12.5px;line-height:1.4;text-align:center}
+.stpill{font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:999px}.stpill.part{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--acc-ink)}.stpill.open{background:transparent;border:1px solid color-mix(in srgb,var(--acc) 55%,var(--line));color:var(--acc-ink);padding:2px 9px}
 .hint.resume{align-items:center;border-style:solid;border-color:var(--acc);background:color-mix(in srgb,var(--acc-soft) 70%,transparent)}
 /* Rückseiten-Formatierung */
 .fmt p{margin:0 0 .6em}
@@ -1860,7 +1866,7 @@ const inPool = (pool, i) => (POOLS[pool||""]||POOLS[""])[1](i);
 /* angefangene Abfrage (laufend oder pausiert) → am passenden Knopf statt als Banner */
 function pendSess(){ return session && !session.exam && session.idx<session.ids.length ? {label:session.label, idx:session.idx, ids:session.ids, kind:session.kind, key:session.key, live:true} : S.savedSess && !S.savedSess.exam ? S.savedSess : null; }
 const sessPool = d => /Zusatzfragen/.test(d.label||"") ? "zusatz" : "";
-function resBtn(d, big){ return `<button class="btn ${big?"big ":""}st-part" data-act="${d.live?"tosession":"resume"}" title="${esc(d.label)}: ${d.idx} von ${d.ids.length} erledigt – noch nicht fertig">⏸ Weiter: noch ${d.ids.length-d.idx} von ${d.ids.length}</button>${d.live?"":`<button class="btn ghost small" data-act="dropsess" title="Angefangene Abfrage verwerfen">Verwerfen</button>`}`; }
+function resBtn(d, big){ return `<button class="btn ${big?"big ":""}st-part" style="--p:${Math.round(d.idx/Math.max(1,d.ids.length)*100)}%" data-act="${d.live?"tosession":"resume"}" title="${esc(d.label)}: ${d.idx} von ${d.ids.length} erledigt – noch nicht fertig"><i class="pi"></i>${big ? `Weiter · noch ${d.ids.length-d.idx} von ${d.ids.length}` : `Weiter <span class="stn">${d.ids.length-d.idx}</span>`}</button>${d.live?"":big ? `<button class="btn ghost small" data-act="dropsess" title="Angefangene Abfrage verwerfen">Verwerfen</button>` : `<button class="btn ghost xdrop" data-act="dropsess" title="Angefangene Abfrage verwerfen" aria-label="Angefangene Abfrage verwerfen">✕</button>`}`; }
 function poolTabs(cur, act, countFn){ return `<div class="subtabs" role="tablist">${Object.entries(POOLS).map(([k,[l]])=>`<button role="tab" class="tab ${(cur||"")===k?"on":""}" aria-selected="${(cur||"")===k}" data-act="${act}" data-t="${k}">${l}${countFn?` <span class="muted">${countFn(k)}</span>`:""}${act==="pool" && (()=>{ const d = pendSess(); return d && d.kind==="pensum" && sessPool(d)===k; })() ? ` <span class="stpill part">nicht fertig</span>`:""}</button>`).join("")}</div>`; }
 const CATS = {"reihe:KLK":["KLK", i=>(fallOf(i)||{}).reihe==="KLK"], "reihe:UKK":["UKK", i=>(fallOf(i)||{}).reihe==="UKK"], "reihe:Klausurenwerkstatt":["Klausurenwerkstatt", i=>(fallOf(i)||{}).reihe==="Klausurenwerkstatt"], "reihe:Klausurenbesprechung":["Klausurenbesprechung J & L", i=>(fallOf(i)||{}).reihe==="Klausurenbesprechung"], "hemmer-zusatz":["Hemmer-Zusatzfragen", i=>i.type==="card"&&isZusatz(i)], "hemmer-faelle":["Hemmer-Fälle", i=>i.type==="case"&&isHemmer(i)], "hemmer-karten":["Hemmer-Karteikarten", i=>i.type==="card"&&isHemmer(i)], "hemmer-alle":["Alles von Hemmer", isHemmer], "notizen":["Meine Notizen", i=>!!i.notiz]};
 function notizGroups(){
@@ -2298,8 +2304,11 @@ function vStats(){
   const trend = prev ? Math.round((wk-prev)/prev*100) : (wk ? 100 : 0);
   const active = days.filter(d=>d.n).length; window._actDays = days;
   const c = curveData(), T4 = tierStats(), n12 = c.now.n12, share = c.now.nAll ? Math.round(n12/c.now.nAll*100) : 0;
-  const fc = []; for(let d=0; d<14; d++){ const day = addDays(t,d); fc.push(all.filter(i=>{ const p=S.progress.get(i.id); return p && (d===0 ? p.due<=t : p.due===day); }).length); }
-  const fmax = Math.max(1,...fc);
+  const fc = []; for(let d=0; d<14; d++){ const day = addDays(t,d);
+    const w = d===0 ? wdhList().length : all.filter(i=>{ const p=S.progress.get(i.id); return p && p.due===day && i.type!=="case" && !i.nurTagesabfrage && !(i.tagesabfrage && i.tagesabfrage<=day && taPending(i)); }).length;
+    const ta = all.filter(i=>i.tagesabfrage && (d===0 ? i.tagesabfrage<=t : i.tagesabfrage===day) && taPending(i)).length;
+    fc.push({w, ta, n:w+ta}); }
+  const fmax = Math.max(1,...fc.map(f=>f.n));
   const pct12 = n12 ? c.now.s12/n12*100 : 0;
   const motiv = trend>0 ? `Diese Woche ${wk} Karten – <b>${trend} % mehr</b> als letzte Woche. Weiter so!` : trend<0 && prev ? `Diese Woche ${wk} Karten, letzte Woche ${prev}. Mit ${Math.ceil(prev/7)} am Tag bist du wieder vorn.` : `Diese Woche ${wk} Karten gelernt.`;
   const goalTxt = c.proj12>=90 ? `Im jetzigen Tempo erreichst du <b>${Math.round(c.proj12)} %</b> bei Tier 1+2 bis zum Examen – das Ziel von 90 % ist drin.` : `Für 90 % bei Tier 1+2 brauchst du <b>${c.need.toFixed(1)} neue sichere Karten pro Tag</b>, im Moment sind es ${c.r12.toFixed(1)}.`;
@@ -2320,8 +2329,8 @@ function vStats(){
   <section class="panel"><div class="row"><h3 style="margin:0">Aktivität</h3><div class="actsw" data-m="${actMode}" role="group" aria-label="Zeitraum"><i></i><button data-act="actmode" data-m="m" class="${actMode==="m"?"on":""}">30 Tage</button><button data-act="actmode" data-m="w" class="${actMode==="w"?"on":""}">7 Tage</button></div><span class="spacer"></span><span class="small muted">Linie: Schnitt der letzten 7 Tage · an ${active} von 30 Tagen gelernt · ${reviews} Wiederholungen insgesamt</span></div>
     <p style="margin:6px 0 0">${motiv}</p>${activityChart(days)}</section>
   <section class="panel" style="margin-top:18px"><h3 style="margin-top:0">Fällig in den nächsten 14 Tagen</h3>
-    <div class="forecast">${fc.map((n,d)=>`<div><em>${n}</em><i style="height:${(n/fmax*100).toFixed(0)}%"></i><span>${d===0?"heute":toDate(addDays(t,d)).toLocaleDateString("de-DE",{weekday:"short"}).replace(".","")}</span></div>`).join("")}</div>
-    <p class="small muted" style="margin:6px 0 0">Nur Wiederholungen. Neue Karten kommen über das Pensum und die Tagesabfrage dazu.</p></section>
+    <div class="forecast">${fc.map((f,d)=>`<div title="${f.w} Wiederholungen, ${f.ta} aus der Tagesabfrage"><em>${f.n}</em><b class="fcbar" style="height:${(f.n/fmax*100).toFixed(0)}%">${f.ta?`<i class="ta" style="flex:${f.ta}"></i>`:""}${f.w?`<i class="w" style="flex:${f.w}"></i>`:""}</b><span>${d===0?"heute":toDate(addDays(t,d)).toLocaleDateString("de-DE",{weekday:"short"}).replace(".","")}</span></div>`).join("")}</div>
+    <div class="legend" style="margin:8px 0 0"><span><i style="background:var(--moss)"></i>Wiederholungen</span><span><i style="background:var(--acc)"></i>Tagesabfrage (zum ersten Mal)</span></div><p class="small muted" style="margin:4px 0 0">Heute: alles noch Offene, auch aus früheren Tagesabfragen. Neue Karten aus dem Pensum kommen dazu.</p></section>
   <section class="panel" style="margin-top:18px"><div class="row"><h3 style="margin:0">Fortschritt und Hochrechnung</h3><span class="spacer"></span>
     <span class="legend" style="margin:0"><span><i style="background:var(--acc-ink)"></i>Tier 1+2</span><span><i style="background:var(--moss)"></i>alle Karten</span><span><i style="background:transparent;border:2px dotted var(--ink)"></i>Trend bis zum Examen</span></span></div>
     <p style="margin:6px 0 0">${goalTxt}</p>
