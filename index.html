@@ -212,6 +212,8 @@ kbd{font:600 10px/1 var(--sans);letter-spacing:.02em;border:0;border-radius:4px;
 .t-def{--tc:var(--c-def)} .t-card{--tc:var(--c-card)} .t-case{--tc:var(--c-case)} .t-schema{--tc:var(--c-schema)}
 .dot{display:inline-block;width:4px;height:14px;border-radius:2px;background:var(--tc)}
 .sheet .meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:13px;margin-bottom:16px}
+.wdhbtn{border:1px solid color-mix(in srgb,var(--moss) 55%,var(--line));background:transparent;color:var(--ok);border-radius:999px;padding:3px 10px;font:600 12.5px/1.2 var(--sans);cursor:pointer;white-space:nowrap}
+.wdhbtn:hover{background:var(--moss-soft)}.wdhbtn.on{background:var(--moss);border-color:var(--moss);color:#fff}
 .starbtn{border:0;background:transparent;font-size:22px;line-height:1;cursor:pointer;color:var(--muted);padding:0 4px}.starbtn.on{color:#e6a700}.starbtn:hover{color:#e6a700}.starmark{color:#e6a700;margin-left:4px}
 .norm.norm-inline{display:inline;background:none;padding:0;border-radius:0;font:inherit;font-weight:inherit;color:inherit;text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px;white-space:normal}.norm.norm-inline:hover{color:var(--acc-ink)}
 ol.schema .sh{font-weight:inherit}ol.schema ul.sub{list-style:none;margin:3px 0 0;padding:0 0 0 4px;font-size:15px}ol.schema ul.sub li{margin:0 0 3px;padding:0 0 0 16px;position:relative;line-height:1.45}ol.schema ul.sub li::before{content:"–";position:absolute;left:2px;color:var(--muted)}
@@ -367,7 +369,15 @@ mark{background:color-mix(in srgb,var(--acc) 45%,transparent);color:inherit;bord
 .forecast{display:flex;align-items:flex-end;gap:6px;height:150px;padding-top:18px}
 .forecast div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;min-width:0}
 .forecast .fcbar{display:flex;flex-direction:column;width:100%;max-width:30px;border-radius:10px 10px 4px 4px;overflow:hidden;min-height:3px;background:var(--line)}
-.forecast .fcbar i{display:block;width:100%;min-height:2px}.forecast .fcbar i.w{background:var(--moss)}.forecast .fcbar i.ta{background:var(--acc)}
+.forecast .fcbar i{display:block;width:100%;min-height:2px}.forecast .fcbar i.w{background:var(--moss)}.balance.warn{border-color:color-mix(in srgb,var(--clay) 55%,var(--line));background:color-mix(in srgb,var(--clay-soft) 35%,var(--paper))}
+.balance .ratio{position:relative;display:flex;height:14px;border-radius:999px;overflow:visible;margin-top:14px;background:var(--soft)}
+.balance .ratio i{display:block;height:100%}.balance .ratio i.n{background:var(--acc);border-radius:999px 0 0 999px}.balance .ratio i.w{background:var(--moss);border-radius:0 999px 999px 0}
+.balance .ratio .goalmark{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;background:var(--ink);border-radius:2px}
+.legend i.erw-l{background:radial-gradient(circle,var(--acc) 1.3px,color-mix(in srgb,var(--acc) 22%,var(--paper)) 1.6px) 0 0/6px 6px}
+.balance .spiel{display:flex;gap:14px;align-items:center;margin-top:14px;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--paper)}
+.balance .spiel b{font:600 30px/1 var(--serif);font-variant-numeric:tabular-nums;color:var(--muted);flex:none}
+.balance .spiel.on{border-color:var(--moss);background:var(--moss-soft)}.balance .spiel.on b{color:var(--ok)}
+.forecast .fcbar i.ta{background:var(--acc)}.forecast .fcbar i.rest,.legend i.rest-l{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--muted) 55%,transparent) 0 4px,color-mix(in srgb,var(--muted) 22%,transparent) 4px 8px)}
 .forecast div:first-child em{font-weight:700;color:var(--acc-ink)}
 .forecast span{font-size:11px;color:var(--muted);white-space:nowrap}
 .forecast em{font-style:normal;font-size:11.5px;font-variant-numeric:tabular-nums}
@@ -899,7 +909,11 @@ const taPending = it => { const p = S.progress.get(it.id); return !p || !p.last 
    Fallprüfung → Datumszeile oder über das Pensum, nie automatisch).
    Karten, die in ihrer Datums-Zeile noch zum ersten Mal dran sind, bleiben dort. */
 const WDH_KEY = () => "wdh:"+today();
-function wdhList(){ const o = isOpenIn("tages:"+WDH_KEY()); return [...S.items.values()].filter(i=>i.type!=="case" && !isNew(i) && o(i) && !i.nurTagesabfrage && !(i.tagesabfrage && taPending(i))).sort((a,b)=>priority(b)-priority(a)); }
+/* Karten der Fallabfrage (KLK, UKK, Werkstatt, J&L) laufen NICHT automatisch in den Wiederholungen mit – nur, wenn auf der Karte
+   „+ In Wiederholung“ angeklickt wurde (Feld wdh:true). fallWdhList() ist derzeit ohne eigene Zeile in „Aktuell“. */
+const FWDH_KEY = () => "fwdh:"+today();
+function fallWdhList(){ const o = isOpenIn("tages:"+FWDH_KEY()); return [...S.items.values()].filter(i=>i.type!=="case" && fallOf(i) && !isNew(i) && o(i) && !(i.tagesabfrage && taPending(i))).sort((a,b)=>priority(b)-priority(a)); }
+function wdhList(){ const o = isOpenIn("tages:"+WDH_KEY()); return [...S.items.values()].filter(i=>i.type!=="case" && (!fallOf(i) || i.wdh) && !isNew(i) && o(i) && !i.nurTagesabfrage && !(i.tagesabfrage && taPending(i))).sort((a,b)=>priority(b)-priority(a)); }
 /* Tägliches Pensum: nur Karten, die noch nie gelernt wurden – ohne die, die schon über eine Tagesabfrage-Zeile
    oder eine aktuelle Fallabfrage eingeplant sind. Ab dem zweiten Mal laufen sie über die Wiederholungen. */
 const fallAktIds = () => new Set(REIHEN.flatMap(r=>fallAktuell(r).flatMap(g=>g.items.map(i=>i.id))));
@@ -1312,6 +1326,7 @@ function vAktuell(){
     <h3>Was möchtest du abfragen?</h3>
     <div class="cats">${TKEYS.map(t=>`<button class="chip t-${t}" data-act="cat" data-t="${t}" aria-pressed="${cats.includes(t)}"><i class="dot"></i>${TYPES_PL[t]} <span class="n">${dueBy(t)}</span></button>`).join("")}</div>
     <h3>Wie viele neue heute?</h3>
+    ${(()=>{ try{ const t = today(), fc = faelligPrognose(t), b = balanceData(fc, faelligTrend(fc, t), t); return b.umfang<0.5 ? "" : `<p class="small" style="margin:-4px 0 8px;color:${b.spiel?"var(--ok)":"var(--muted)"}">${b.spiel?`Statistisch drin: <b>etwa ${b.spiel} neue am Tag</b> zusätzlich.`:`Statistisch gerade kein Spielraum – erst Wiederholungen und Tagesabfrage.`} <a class="linkbtn small" href="#statistik">Warum?</a></p>`; }catch(e){ return ""; } })()}
     <div class="slider"><input id="daily" type="range" min="0" max="200" step="5" value="${target}" aria-label="Karten heute"><output id="dailyOut">${target}</output></div>
     <p class="small muted" style="margin:0 0 16px">Heute neu gelernt: ${done}.${wdh.length?` Zuerst die Tagesabfrage: ${wdh.length} ${wdh.length===1?"Wiederholung":"Wiederholungen"} fällig.`:""}${(()=>{ const g=[...S.progress.values()].filter(isGesichert).length; return g ? ` ${g} ${g===1?"Karte ist":"Karten sind"} gesichert und (Endspurt ab ${toDate(endspurtStart()).toLocaleDateString("de-DE")}).` : ""; })()}</p>
     ${(()=>{ const d = pendSess(), ps = d && d.kind==="pensum" && sessPool(d)===pool ? d : null, extra = ps && ps.label==="Zusätzliche Runde";
@@ -1464,7 +1479,7 @@ const fieldName = k => ({steps:"Prüfungspunkte",hinweis:"Hinweise",front:"Vorde
 
 function sheet(it, revealed, study){
   const p = S.progress.get(it.id);
-  const meta = `<div class="meta"><button class="starbtn ${it.star?"on":""}" data-act="star" data-id="${esc(it.id)}" title="${it.star?"Stern entfernen":"Mit Stern markieren"}" aria-label="Stern" aria-pressed="${it.star?"true":"false"}">${it.star?"★":"☆"}</button><span class="typetag">${it.fallsumme?"Fallzusammenfassung":TYPES[it.type]}</span>${it.fall?`<span class="fallchip">${esc([it.fall.reihe,it.fall.name].filter(Boolean).join(" "))}</span>`:""}<span>${esc(it.area||"")}</span>${tierTag(it)}<span>${esc(it.source||"")}</span>
+  const meta = `<div class="meta"><button class="starbtn ${it.star?"on":""}" data-act="star" data-id="${esc(it.id)}" title="${it.star?"Stern entfernen":"Mit Stern markieren"}" aria-label="Stern" aria-pressed="${it.star?"true":"false"}">${it.star?"★":"☆"}</button>${fallOf(it) && it.type!=="case" ? `<button class="wdhbtn ${it.wdh?"on":""}" data-act="wdhtoggle" data-id="${esc(it.id)}" aria-pressed="${it.wdh?"true":"false"}" title="${it.wdh?"Aus den täglichen Wiederholungen nehmen":"Diese Fallabfrage-Karte in die täglichen Wiederholungen aufnehmen"}">${it.wdh?"✓ In Wiederholung":"+ In Wiederholung"}</button>` : ""}<span class="typetag">${it.fallsumme?"Fallzusammenfassung":TYPES[it.type]}</span>${it.fall?`<span class="fallchip">${esc([it.fall.reihe,it.fall.name].filter(Boolean).join(" "))}</span>`:""}<span>${esc(it.area||"")}</span>${tierTag(it)}<span>${esc(it.source||"")}</span>
     <span class="spacer"></span><button class="btn ghost small" style="padding:4px 10px" data-act="change" data-id="${esc(it.id)}" title="Karte selbst bearbeiten oder Claude eine Änderung vorschlagen lassen">✎ Ändern</button>${study?`<a href="#e-${esc(it.id)}" class="small muted" data-act="peek">Eintrag öffnen</a>`:""}</div>`;
   let q="", a="";
   if(it.type==="card"){
@@ -2122,6 +2137,11 @@ function hkGroups(){
 }
 const PRUEF_REIHEN = [...REIHEN, "Hauptkurs"];
 const pruefGroups = r => r==="Hauptkurs" ? hkGroups() : reiheGroups(r);
+/* Tier eines Falls = Tier seines Fall-Eintrags (Hemmer-Neubewertung 08.12.2026); ohne Fall-Eintrag das beste Tier seiner Karten */
+const groupTier = g => { const c = g.items.filter(i=>i.type==="case"); return Math.min(...(c.length ? c : g.items).map(tierOf), 4); };
+const TIER_GEWICHT = {1:4, 2:3, 3:2, 4:1};
+function zufallsFall(gs){ const w = gs.map(g=>TIER_GEWICHT[groupTier(g)]||1), sum = w.reduce((a,b)=>a+b,0); let r = Math.random()*sum;
+  for(let i=0;i<gs.length;i++){ r -= w[i]; if(r<0) return gs[i]; } return gs[gs.length-1]; }
 const pruefLabel = g => g.reihe==="Hauptkurs" ? g.fall.titel+" · "+g.fall.name : fallLabel(g)+" · "+fallTitle(g);
 function vPruefung(){
   const gs = pruefGroups(exam.reihe), toks = fold(exam.q).split(/\s+/).filter(Boolean);
@@ -2129,8 +2149,8 @@ function vPruefung(){
   const SEG = {KLK:"KLK", UKK:"UKK", Klausurenwerkstatt:"Werkstatt", Klausurenbesprechung:"J & L", Hauptkurs:"Hauptkurs"};
   return `<h1>Fallprüfung</h1><p class="sub">Einen Fall kurz durchprüfen – ohne Einfluss auf Wiederholungsplan und Tagesabfrage. Nicht gekonnte Karten kannst du am Ende in die Tagesabfrage übernehmen.</p>
   <div class="segtabs" role="tablist" style="margin:6px 0 12px;grid-template-columns:repeat(5,minmax(0,1fr))">${PRUEF_REIHEN.map(r=>`<button role="tab" class="seg ${exam.reihe===r?"on":""}" aria-selected="${exam.reihe===r}" data-act="exreihe" data-t="${r}">${SEG[r]||r} <span class="stn">${pruefGroups(r).length}</span></button>`).join("")}</div>
-  <div class="row" style="gap:10px"><input type="search" data-ex="q" value="${esc(exam.q)}" placeholder="Fall suchen (Titel, Nummer, Schlagwort)" style="flex:1;min-width:200px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)">${list.length?`<button class="btn" data-act="exrandom">Zufälliger Fall</button>`:""}</div>
-  ${list.length ? `<div class="list" style="margin-top:14px">${list.map(g=>`<div class="item" style="--tc:var(--clay)"><span class="k">${esc(g.reihe==="Hauptkurs"?g.fall.name:fallLabel(g))}</span><span><div class="t">${esc(g.reihe==="Hauptkurs"?g.fall.titel:fallTitle(g))}</div><div class="s">${g.items.length} ${g.items.length===1?"Eintrag":"Einträge"}</div></span><span class="r"><button class="btn small" data-act="expruef" data-k="${esc(g.key)}">Prüfen</button></span></div>`).join("")}</div>` : `<div class="panel empty" style="margin-top:14px">Kein Fall gefunden.</div>`}`;
+  <div class="row" style="gap:10px"><input type="search" data-ex="q" value="${esc(exam.q)}" placeholder="Fall suchen (Titel, Nummer, Schlagwort)" style="flex:1;min-width:200px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)">${list.length?`<button class="btn" data-act="exrandom" title="Zufällig, wichtige Fälle öfter: T1 viermal so oft wie T4">Zufälliger Fall</button>`:""}</div>
+  ${list.length ? `<div class="list" style="margin-top:14px">${list.map(g=>`<div class="item" style="--tc:var(--clay)"><span class="k">${esc(g.reihe==="Hauptkurs"?g.fall.name:fallLabel(g))}</span><span><div class="t">${(()=>{ const t = groupTier(g); return `<span class="tier t${t}" title="${TIER_TXT[t]}">T${t}</span> `; })()}${esc(g.reihe==="Hauptkurs"?g.fall.titel:fallTitle(g))}</div><div class="s">${g.items.length} ${g.items.length===1?"Eintrag":"Einträge"}</div></span><span class="r"><button class="btn small" data-act="expruef" data-k="${esc(g.key)}">Prüfen</button></span></div>`).join("")}</div>` : `<div class="panel empty" style="margin-top:14px">Kein Fall gefunden.</div>`}`;
 }
 function startPruef(key){
   const g = pruefGroups(exam.reihe).find(x=>x.key===key) || PRUEF_REIHEN.flatMap(pruefGroups).find(x=>x.key===key); if(!g) return;
@@ -2141,8 +2161,12 @@ function examPool(){ return []; }
 
 /* ---------- Ansicht: Statistik ---------- */
 function sureOf(it){ const p = S.progress.get(it.id); return !!(p && p.lastGrade>=3 && !p.leech); }
-/* Statistik-Grundlage: Karten, Definitionen und Schemata – Fälle zählen nicht mit */
-const statItems = () => [...S.items.values()].filter(i=>i.type!=="case");
+/* Statistik-Grundlage: Karten, Definitionen und Schemata – ohne Fälle und ohne Karten der Fallabfrage (KLK, UKK, Werkstatt, J&L) */
+const inStat = i => i && i.type!=="case" && (!fallOf(i) || i.wdh);
+const statItems = () => [...S.items.values()].filter(inStat);
+/* Erwarteter Zufluss: neue Karten, die die geplanten Aufgaben „Tagesabfrage heute“ (4 Uhr, IDs ta-heute-…) und
+   „Tagesabfrage Jura Garage“ (16/19/22 Uhr, IDs ta-JJJJMMTT-…) im Schnitt der letzten 14 Tage pro Tag eingeplant haben. Unsicher. */
+function importSchnitt(t){ const von = addDays(t,-14); return [...S.items.values()].filter(i=>inStat(i) && /^ta-(heute-)?\d/.test(i.id) && i.tagesabfrage>=von && i.tagesabfrage<t).length/14; }
 function tierStats(){
   const all = statItems();
   const out = {};
@@ -2298,6 +2322,103 @@ function areaTree(all){
       return {w:areaWeak(areaAgg(fl)), h:det(f, gs.map(x=>x.h).join(""), areaRow(f, areaAgg(fl), 0), 0)}; })
     .sort((p,q)=>p.w-q.w).map(x=>x.h).join("");
 }
+/* Trend „fällig bei deinem Schnitt“: Schnitt der Wiederholungen pro Tag (letzte 14 Tage, ohne Erstlernen, Ruhetage zählen mit).
+   Je Tag: morgens fällig = Rest vom Vortag + neu fällig; erledigt wird höchstens der Schnitt (heute nur, was davon noch fehlt). */
+/* Fällige Karten der nächsten 14 Tage: Wiederholungen + schon eingeplante Tagesabfrage + erwartete Importe (unsicher) + Rückstand.
+   Ohne Fälle, Fallabfrage-Karten und Pensum (Pensum nur bei Bedarf). */
+function faelligPrognose(t){
+  const alle = [...S.items.values()];
+  const imp = importSchnitt(t), fc = []; for(let d=0; d<14; d++){ const day = addDays(t,d);
+    const w = d===0 ? wdhList().filter(inStat).length : alle.filter(i=>{ const p=S.progress.get(i.id); return p && p.due===day && inStat(i) && !i.nurTagesabfrage && !(i.tagesabfrage && i.tagesabfrage<=day && taPending(i)); }).length;
+    const ta = alle.filter(i=>inStat(i) && i.tagesabfrage && (d===0 ? i.tagesabfrage<=t : i.tagesabfrage===day) && taPending(i)).length;
+    const erw = d===0 ? 0 : imp;
+    fc.push({w, ta, erw, rest:0, n:w+ta+erw}); }
+  // Rückstand: Alles, was bis zum Vortag fällig wurde, bleibt fällig, solange es nicht erledigt ist – er wächst also von Tag zu Tag.
+  // Gerechnet wird mit dem jetzigen Stand; jede erledigte Karte nimmt ihn sofort aus allen künftigen Tagen.
+  { let acc = 0; for(const f of fc){ f.rest = acc; acc += f.n; f.n += f.rest; } }
+  return fc;
+}
+function faelligTrend(fc, t){
+  const firsts = {}; for(const p of S.progress.values()) if(p.first) firsts[p.first] = (firsts[p.first]||0)+1;
+  const wdhAm = d => Math.max(0, (S.log.days[d]||0) - (firsts[d]||0));
+  let sum = 0; for(let k=1; k<=14; k++) sum += wdhAm(addDays(t,-k));
+  const r = sum/14, base = fc.map(f=>f.n - f.rest), load = [], wd = d => toDate(addDays(t,d)).toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"});
+  let back = 0, frei = -1;
+  base.forEach((b,d)=>{ const l = back + b, cap = d===0 ? Math.max(0, r - wdhAm(t)) : r; load.push(d===0 ? b : l); back = Math.max(0, l - cap); if(frei<0 && d>0 && l<=r) frei = d; });
+  const last = load[load.length-1], z = Math.round;
+  const unsicher = fc.some(f=>f.erw) ? ` <span class="small muted">(mit geschätzten Importen)</span>` : "";
+  const txt0 = r < 0.5 ? `Für eine Trendlinie fehlen noch Lerntage: In den letzten 14 Tagen gab es keine Wiederholungen.`
+    : frei===1 ? `Bei deinem Schnitt von <b>${z(r)} Wiederholungen am Tag</b> kommst du hinterher: Ab morgen ist jeden Tag nur fällig, was du ohnehin schaffst.`
+    : frei>1 ? `Bei deinem Schnitt von <b>${z(r)} Wiederholungen am Tag</b> ist der Rückstand am <b>${wd(frei)}</b> abgebaut.`
+    : `Bei deinem Schnitt von <b>${z(r)} Wiederholungen am Tag</b> baust du den Rückstand nicht ab: Am ${wd(fc.length-1)} wären morgens <b>≈ ${z(last)} Karten</b> fällig. Um bis dahin alles abzuarbeiten, bräuchtest du etwa <b>${z(Math.ceil((base.reduce((a,b)=>a+b,0)) / fc.length))} am Tag</b>.`;
+  const txt = txt0 + (r < 0.5 ? "" : unsicher);
+  return {r, load, txt, imp:fc.reduce((a,f)=>Math.max(a,f.erw||0),0)};
+}
+/* Neu und Wiederholung im Gleichgewicht? Jede neue Karte kommt in den ersten zwei Wochen etwa 2–3× wieder (RUECK).
+   Nötige Wiederholungen/Tag = (alles, was in 14 Tagen fällig ist) / 14 + RUECK × neue Karten/Tag.
+   Empfohlenes Pensum: so viele neue, dass dein bisheriger Tagesumfang (neu + wiederholt) für beides reicht. */
+const RUECK = 2.5;
+function balanceData(fc, tr, t){
+  const firsts = {}, firstsStat = {}; for(const [id,p] of S.progress) if(p.first){ firsts[p.first] = (firsts[p.first]||0)+1; const it = S.items.get(id); if(inStat(it) && it.tagesabfrage) firstsStat[p.first] = (firstsStat[p.first]||0)+1; }
+  const days = []; for(let k=14; k>=1; k--){ const d = addDays(t,-k), neu = firstsStat[d]||0; days.push({d, neu, wdh:Math.max(0,(S.log.days[d]||0)-(firsts[d]||0))}); }
+  const neu = days.reduce((a,x)=>a+x.neu,0)/14, wdh = tr.r, umfang = neu + wdh;
+  const grund = fc.reduce((a,f)=>a+f.n-f.rest,0)/fc.length, noetig = grund + RUECK*neu;
+  const rec = Math.max(0, Math.round((umfang - grund)/(1+RUECK)));
+  // Spielraum fürs Pensum: was vom bisherigen Tagesumfang übrig bleibt, nachdem Fälliges, Tagesabfrage und deren Rückläufer bedient sind
+  const spiel = Math.max(0, Math.floor((umfang - noetig)/(1+RUECK)));
+  // Zufluss: neue Karten, die Importe (Tageschat, Ordner-Abfrage, Notizen, Chats) in die Tagesabfrage der letzten 14 Tage eingeplant haben
+  const von = addDays(t,-14), plan = [...S.items.values()].filter(i=>inStat(i) && i.tagesabfrage && i.tagesabfrage>=von && i.tagesabfrage<t).length/14, imp = importSchnitt(t);
+  const ok = wdh >= noetig*0.95, ratio = neu ? wdh/neu : null;
+  return {days, neu, wdh, umfang, grund, noetig, rec, spiel, plan, imp, ok, ratio};
+}
+function balancePanel(fc, tr, t){
+  const b = balanceData(fc, tr, t), z = Math.round, f1 = v => v.toLocaleString("de-DE",{maximumFractionDigits:1});
+  if(b.umfang < 0.5) return "";
+  const pNeu = b.umfang ? b.neu/b.umfang*100 : 0, ziel = 100/(1+5);
+  const max = Math.max(5, ...b.days.map(x=>x.neu+x.wdh)), W=760, H=120, L=4, R=4, T=8, B=20, bw=(W-L-R)/14, w=Math.min(26,bw*.55), y = v => T+(H-T-B)*(1-v/max), cx = i => L+bw*i+bw/2;
+  const mini = `<svg viewBox="0 0 ${W} ${H}" class="curve" role="img" aria-label="Neue Karten und Wiederholungen der letzten 14 Tage" style="margin-top:6px">
+    <line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)"/>
+    ${b.days.map((x,i)=>{ const a = y(x.wdh), c = y(x.wdh+x.neu); return `<g><title>${toDate(x.d).toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"})}: ${x.wdh} wiederholt, ${x.neu} neu</title>
+      <rect x="${(cx(i)-w/2).toFixed(1)}" y="${a.toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0)-a).toFixed(1)}" fill="var(--moss)"/>
+      <rect x="${(cx(i)-w/2).toFixed(1)}" y="${c.toFixed(1)}" width="${w.toFixed(1)}" height="${(a-c).toFixed(1)}" fill="var(--acc)"/>
+      <text x="${cx(i).toFixed(1)}" y="${H-5}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${toDate(x.d).toLocaleDateString("de-DE",{weekday:"short"}).replace(".","").slice(0,2)}</text></g>`; }).join("")}
+    <line x1="${L}" x2="${W-R}" y1="${y(b.noetig).toFixed(1)}" y2="${y(b.noetig).toFixed(1)}" stroke="var(--clay)" stroke-width="1.5" stroke-dasharray="5 4" ${b.noetig>max?'opacity="0"':""}/>
+  </svg>`;
+  const head = b.ok ? `<b>Gutes Verhältnis.</b> Du wiederholst genug für das, was über die Tagesabfrage neu dazukommt.`
+    : `<b>Mehr wiederholen, weniger Neues.</b> Du lernst im Schnitt <b>${f1(b.neu)} neue</b> über die Tagesabfrage und wiederholst <b>${f1(b.wdh)}</b> Karten am Tag${b.ratio?` (1 : ${f1(b.ratio)})`:""}. Damit nichts liegen bleibt, bräuchtest du etwa <b>${z(b.noetig)} Wiederholungen am Tag</b>.`;
+  const tipp = b.ok ? "" : `<p style="margin:8px 0 0">Mit deinem bisherigen Tagesumfang von rund ${z(b.umfang)} Karten wären ${b.rec ? `<b>etwa ${b.rec} neue Karten am Tag</b>` : `<b>vorerst keine neuen Karten</b>`} tragbar – den Rest solltest du wiederholen, bis der Rückstand weg ist.
+    Eingeplant wurden zuletzt aber im Schnitt <b>${z(b.plan)} neue Karten am Tag</b> über die Tagesabfrage, davon etwa ${z(b.imp)} aus den geplanten Aufgaben „Tagesabfrage heute“ und „16/19/22 Uhr“ <span class="muted">(ob es so weitergeht, ist offen)</span>. Neue Karten in einer Tagesabfrage-Zeile kannst du liegen lassen und zuerst die Zeile „Wiederholungen“ abarbeiten.</p>`;
+  return `<section class="panel balance ${b.ok?"ok":"warn"}" style="margin-top:18px"><h3 style="margin-top:0">Neu und Wiederholung</h3>
+    <p style="margin:0">${head}</p>
+    <div class="ratio" title="Anteil neuer Karten an allem, was du am Tag lernst"><i class="n" style="width:${pNeu.toFixed(1)}%"></i><i class="w" style="width:${(100-pNeu).toFixed(1)}%"></i><span class="goalmark" style="left:${ziel.toFixed(1)}%" title="Richtwert: höchstens 1 neue auf 5 Wiederholungen"></span></div>
+    <div class="row small muted" style="justify-content:space-between;margin-top:4px"><span>${z(pNeu)} % neu</span><span>Richtwert: höchstens 1 neue auf 5 Wiederholungen</span></div>
+    ${mini}
+    <div class="legend" style="margin:6px 0 0"><span><i style="background:var(--moss)"></i>wiederholt</span><span><i style="background:var(--acc)"></i>neu gelernt</span>${b.ok?"":`<span><i style="background:transparent;border:2px dashed var(--clay)"></i>nötige Wiederholungen am Tag</span>`}</div>
+    ${tipp}
+    <div class="spiel ${b.spiel?"on":""}"><b>${b.spiel ? `+ ${b.spiel}` : "0"}</b><span>${b.spiel ? `${b.spiel===1?"neue Karte":"neue Karten"} am Tag könntest du zusätzlich über das Pensum lernen – so viel schaffst du statistisch neben Wiederholungen und Tagesabfrage.` : `Spielraum fürs Pensum: Im Moment ist neben Wiederholungen und Tagesabfrage statistisch kein Platz für zusätzliche neue Karten.`}</span></div>
+    <p class="small muted" style="margin:6px 0 0">Gezählt werden nur Wiederholungen und die Tagesabfrage – ohne Pensum, Fälle und Fallabfrage (die machst du nur bei Bedarf). Grundlage ist dein Tagesumfang der letzten 14 Tage.</p></section>`;
+}
+function forecastChart(fc, tr, t){
+  const W=760, H=230, L=8, R=8, T=24, B=26, n = fc.length, bw = (W-L-R)/n, w = Math.min(30, bw*.55);
+  const max = Math.max(5, ...fc.map(f=>f.n), ...tr.load)*1.08, y = v => T + (H-T-B)*(1 - v/max), cx = d => L + bw*d + bw/2;
+  const seg = (d, v0, v1, fill, extra="") => v1>v0 ? `<rect x="${(cx(d)-w/2).toFixed(1)}" y="${y(v1).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(v0)-y(v1)).toFixed(1)}" fill="${fill}" ${extra}/>` : "";
+  const R0 = Math.round;
+  const bars = fc.map((f,d)=>{ const a = f.w, b = a + f.ta, e = b + (f.erw||0), c = e + f.rest, top = y(c);
+    return `<g><title>${f.rest?R0(f.rest)+" noch offen aus den Vortagen, ":""}${f.w} Wiederholungen, ${f.ta} schon in der Tagesabfrage eingeplant${f.erw?", etwa "+R0(f.erw)+" erwartet aus den geplanten Aufgaben (unsicher)":""}${tr.r>=.5?" · bei deinem Schnitt morgens fällig: "+R0(tr.load[d]):""}</title>
+      <clipPath id="fcc${d}"><rect x="${(cx(d)-w/2).toFixed(1)}" y="${top.toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0)-top+0.01).toFixed(1)}" rx="6"/></clipPath>
+      <g clip-path="url(#fcc${d})">${seg(d,0,a,"var(--moss)")}${seg(d,a,b,"var(--acc)")}${seg(d,b,e,"url(#fcerw)")}${seg(d,e,c,"url(#fchatch)")}</g>
+      ${c ? "" : `<rect x="${(cx(d)-w/2).toFixed(1)}" y="${(y(0)-3).toFixed(1)}" width="${w.toFixed(1)}" height="3" rx="1.5" fill="var(--line)"/>`}
+      <text x="${cx(d).toFixed(1)}" y="${(top-6).toFixed(1)}" text-anchor="middle" font-size="11.5" ${d===0?'font-weight="700" fill="var(--acc-ink)"':'fill="var(--ink)"'}>${f.erw?"≈ ":""}${R0(f.n)}</text>
+      <text x="${cx(d).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--muted)">${d===0?"heute":toDate(addDays(t,d)).toLocaleDateString("de-DE",{weekday:"short"}).replace(".","")}</text></g>`; }).join("");
+  const line = tr.r>=.5 ? `<path d="${tr.load.map((v,d)=>(d?"L":"M")+cx(d).toFixed(1)+","+y(v).toFixed(1)).join("")}" stroke="var(--acc-ink)" stroke-width="2.5" stroke-dasharray="2 5" stroke-linecap="round" fill="none"/>
+    ${tr.load.map((v,d)=>`<circle cx="${cx(d).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5" fill="var(--paper)" stroke="var(--acc-ink)" stroke-width="2"/>`).join("")}
+    <line x1="${L}" x2="${W-R}" y1="${y(tr.r).toFixed(1)}" y2="${y(tr.r).toFixed(1)}" stroke="var(--acc-ink)" stroke-width="1" opacity=".35"/>
+    <text x="${W-R}" y="${(y(tr.r)-5).toFixed(1)}" text-anchor="end" font-size="10.5" fill="var(--acc-ink)">dein Schnitt: ${Math.round(tr.r)} am Tag</text>` : "";
+  return `<svg viewBox="0 0 ${W} ${H}" class="curve fcsvg" role="img" aria-label="Fällige Karten in den nächsten 14 Tagen">
+    <defs><pattern id="fchatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="color-mix(in srgb,var(--muted) 22%,var(--paper))"/><rect width="4" height="8" fill="color-mix(in srgb,var(--muted) 50%,var(--paper))"/></pattern>
+      <pattern id="fcerw" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="color-mix(in srgb,var(--acc) 22%,var(--paper))"/><circle cx="3" cy="3" r="1.3" fill="var(--acc)"/></pattern></defs>
+    <line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)"/>${bars}${line}</svg>`;
+}
 function vStats(){
   const all = [...S.items.values()], t = today();
   const reviews = Object.values(S.log.days).reduce((a,b)=>a+b,0);
@@ -2306,11 +2427,8 @@ function vStats(){
   const trend = prev ? Math.round((wk-prev)/prev*100) : (wk ? 100 : 0);
   const active = days.filter(d=>d.n).length; window._actDays = days;
   const c = curveData(), T4 = tierStats(), n12 = c.now.n12, share = c.now.nAll ? Math.round(n12/c.now.nAll*100) : 0;
-  const fc = []; for(let d=0; d<14; d++){ const day = addDays(t,d);
-    const w = d===0 ? wdhList().length : all.filter(i=>{ const p=S.progress.get(i.id); return p && p.due===day && i.type!=="case" && !i.nurTagesabfrage && !(i.tagesabfrage && i.tagesabfrage<=day && taPending(i)); }).length;
-    const ta = all.filter(i=>i.tagesabfrage && (d===0 ? i.tagesabfrage<=t : i.tagesabfrage===day) && taPending(i)).length;
-    fc.push({w, ta, n:w+ta}); }
-  const fmax = Math.max(1,...fc.map(f=>f.n));
+  const fc = faelligPrognose(t);
+  const fmax = Math.max(1,...fc.map(f=>f.n)), tr = faelligTrend(fc, t);
   const pct12 = n12 ? c.now.s12/n12*100 : 0;
   const motiv = trend>0 ? `Diese Woche ${wk} Karten – <b>${trend} % mehr</b> als letzte Woche. Weiter so!` : trend<0 && prev ? `Diese Woche ${wk} Karten, letzte Woche ${prev}. Mit ${Math.ceil(prev/7)} am Tag bist du wieder vorn.` : `Diese Woche ${wk} Karten gelernt.`;
   const goalTxt = c.proj12>=90 ? `Im jetzigen Tempo erreichst du <b>${Math.round(c.proj12)} %</b> bei Tier 1+2 bis zum Examen – das Ziel von 90 % ist drin.` : `Für 90 % bei Tier 1+2 brauchst du <b>${c.need.toFixed(1)} neue sichere Karten pro Tag</b>, im Moment sind es ${c.r12.toFixed(1)}.`;
@@ -2328,11 +2446,14 @@ function vStats(){
     <div class="kpi"><b>${Math.round(pct12)} %</b><span>Tier 1+2 sicher</span></div>
     <div class="kpi"><b>${c.left}</b><span>Tage bis zum Examen</span></div>
   </div>
+  ${balancePanel(fc, tr, t)}
   <section class="panel"><div class="row"><h3 style="margin:0">Aktivität</h3><div class="actsw" data-m="${actMode}" role="group" aria-label="Zeitraum"><i></i><button data-act="actmode" data-m="m" class="${actMode==="m"?"on":""}">30 Tage</button><button data-act="actmode" data-m="w" class="${actMode==="w"?"on":""}">7 Tage</button></div><span class="spacer"></span><span class="small muted">Linie: Schnitt der letzten 7 Tage · an ${active} von 30 Tagen gelernt · ${reviews} Wiederholungen insgesamt</span></div>
     <p style="margin:6px 0 0">${motiv}</p>${activityChart(days)}</section>
   <section class="panel" style="margin-top:18px"><h3 style="margin-top:0">Fällig in den nächsten 14 Tagen</h3>
-    <div class="forecast">${fc.map((f,d)=>`<div title="${f.w} Wiederholungen, ${f.ta} aus der Tagesabfrage"><em>${f.n}</em><b class="fcbar" style="height:${(f.n/fmax*100).toFixed(0)}%">${f.ta?`<i class="ta" style="flex:${f.ta}"></i>`:""}${f.w?`<i class="w" style="flex:${f.w}"></i>`:""}</b><span>${d===0?"heute":toDate(addDays(t,d)).toLocaleDateString("de-DE",{weekday:"short"}).replace(".","")}</span></div>`).join("")}</div>
-    <div class="legend" style="margin:8px 0 0"><span><i style="background:var(--moss)"></i>Wiederholungen</span><span><i style="background:var(--acc)"></i>Tagesabfrage (zum ersten Mal)</span></div><p class="small muted" style="margin:4px 0 0">Heute: alles noch Offene, auch aus früheren Tagesabfragen. Neue Karten aus dem Pensum kommen dazu.</p></section>
+    <p style="margin:6px 0 0">${tr.txt}</p>
+    ${forecastChart(fc, tr, t)}
+    <div class="legend" style="margin:8px 0 0"><span><i style="background:var(--moss)"></i>Wiederholungen</span><span><i style="background:var(--acc)"></i>schon eingeplant (zum ersten Mal)</span><span><i class="erw-l"></i>erwartet aus „Tagesabfrage heute“ und „Tagesabfrage 16/19/22 Uhr“ – unsicher</span><span><i class="rest-l"></i>Rückstand, wenn nichts erledigt wird</span><span><i style="background:transparent;border:2px dotted var(--acc-ink)"></i>fällig bei deinem Schnitt</span></div>
+    <p class="small muted" style="margin:4px 0 0">Balken: Was an dem Tag fällig wäre, wenn ab jetzt nichts mehr erledigt wird – jede Karte, die du machst, nimmt sie aus allen Tagen heraus. Linie: Was morgens fällig ist, wenn du wie im Schnitt der letzten 14 Tage ${tr.r.toFixed(0)} Wiederholungen am Tag schaffst (Tage ohne Lernen zählen mit, neue Karten aus dem Pensum nicht). Gepunktet und mit „≈“: Karten, die die geplanten Aufgaben erst noch anlegen – geschätzt aus ihrem Schnitt der letzten 14 Tage (${tr.imp.toFixed(0)} am Tag), also unsicher. Ohne Pensum, Fälle und Fallabfrage-Karten. Was du neu lernst, kommt später noch dazu.</p></section>
   <section class="panel" style="margin-top:18px"><div class="row"><h3 style="margin:0">Fortschritt und Hochrechnung</h3><span class="spacer"></span>
     <span class="legend" style="margin:0"><span><i style="background:var(--acc-ink)"></i>Tier 1+2</span><span><i style="background:var(--moss)"></i>alle Karten</span><span><i style="background:transparent;border:2px dotted var(--ink)"></i>Trend bis zum Examen</span></span></div>
     <p style="margin:6px 0 0">${goalTxt}</p>
@@ -2446,9 +2567,11 @@ document.addEventListener("click", async e=>{
   else if(a==="pool"){ S.settings.pool = b.dataset.t; saveSettings(); render(); }
   else if(a==="exreihe"){ exam.reihe = b.dataset.t; render(); }
   else if(a==="expruef"){ startPruef(b.dataset.k); }
-  else if(a==="exrandom"){ const gs = pruefGroups(exam.reihe); if(gs.length) startPruef(gs[Math.floor(Math.random()*gs.length)].key); }
+  else if(a==="setbase"){ const n = Number(b.dataset.n)||0; S.settings.base = n; if(S.settings.todayDate===today()) S.settings.todayN = n; saveSettings(); toast("Pensum: "+n+" neue Karten am Tag"); render(); }
+  else if(a==="exrandom"){ const gs = pruefGroups(exam.reihe); if(gs.length) startPruef(zufallsFall(gs).key); }
   else if(a==="exmove"){ if(session && session.wrong){ const t = today(); for(const id of session.wrong){ const it = S.items.get(id); if(it){ const n = Object.assign({}, it, {tagesabfrage:t}); await putItem(n); } } session.moved = true; toast(session.wrong.size+" Karten in die Tagesabfrage übernommen"); render(); } }
   else if(a==="lpool"){ leechPool = b.dataset.t; render(); }
+  else if(a==="fallwdh"){ const l = fallWdhList(); if(!l.length){ toast("Keine fälligen Fallabfrage-Karten."); return; } startSession(l.map(i=>i.id), {label:"Fallabfrage-Karten", kind:"tages", key:FWDH_KEY()}); }
   else if(a==="wdh"){ const l = wdhList(); if(!l.length){ toast("Keine fälligen Wiederholungen."); return; } startSession(l.map(i=>i.id), {label:"Wiederholungen", kind:"tages", key:WDH_KEY()}); }
   else if(a==="todo-add"){ addTodo(); }
   else if(a==="todo-t"){ const t = (S.settings.todo||[]).find(x=>x.id===id); if(t){ t.done = !t.done; saveSettings(); render(); } }
@@ -2497,6 +2620,7 @@ document.addEventListener("click", async e=>{
   else if(a==="srcgroup"){ const g = searchGroups[Number(b.dataset.i)]; if(g) startSession(g.ids.map(x=>S.items.get(x)).filter(Boolean).sort((x,y)=>priority(y)-priority(x)).map(i=>i.id), {label:g.label}); }
   else if(a==="fixfilter"){ bib.fix = true; }
   else if(a==="learnone"){ const it = S.items.get(id); startSession([id], {label:TYPES[it.type]+" abfragen"}); }
+  else if(a==="wdhtoggle"){ const it = S.items.get(id); if(!it) return; const c = clean(it); if(c.wdh) delete c.wdh; else c.wdh = true; await putItem(c); toast(c.wdh?"Karte läuft jetzt in den Wiederholungen mit":"Karte nicht mehr in den Wiederholungen"); render(); }
   else if(a==="star"){ const it = S.items.get(id); if(!it) return; const c = clean(it); if(c.star) delete c.star; else c.star = true; await putItem(c); toast(c.star?"Mit Stern markiert":"Stern entfernt"); render(); }
   else if(a==="learnstar"){ startSession([...S.items.values()].filter(i=>i.star).sort((x,y)=>priority(y)-priority(x)).map(i=>i.id), {label:"Sternkarten"}); }
   else if(a==="learnleech"){ startSession([...S.items.values()].filter(i=>(S.progress.get(i.id)||{}).leech && inPool(leechPool,i)).map(i=>i.id), {label:"Problemkarten"}); }
