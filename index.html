@@ -2141,8 +2141,10 @@ function examPool(){ return []; }
 
 /* ---------- Ansicht: Statistik ---------- */
 function sureOf(it){ const p = S.progress.get(it.id); return !!(p && p.lastGrade>=3 && !p.leech); }
+/* Statistik-Grundlage: Karten, Definitionen und Schemata – Fälle zählen nicht mit */
+const statItems = () => [...S.items.values()].filter(i=>i.type!=="case");
 function tierStats(){
-  const all = [...S.items.values()];
+  const all = statItems();
   const out = {};
   for(const t of [1,2,3,4]){ const l = all.filter(i=>tierOf(i)===t); out[t] = {n:l.length, sure:l.filter(sureOf).length, seen:l.filter(i=>S.progress.has(i.id)).length}; }
   return out;
@@ -2153,7 +2155,7 @@ S.verlauf = S.verlauf || {};
 let verlaufTimer = null;
 const sureDate = p => p && (p.sure || (p.lastGrade>=3 ? p.last : null));
 function curveData(){
-  const all = [...S.items.values()], t12 = all.filter(i=>tierOf(i)<=2);
+  const all = statItems(), t12 = all.filter(i=>tierOf(i)<=2);
   const now = {n12:t12.length, s12:t12.filter(sureOf).length, nAll:all.length, sAll:all.filter(sureOf).length};
   // heutigen Stand speichern (einmal pro Änderung)
   const old = S.verlauf[today()];
@@ -2346,7 +2348,7 @@ function vStats(){
   <h2>Wissensstand nach Tier</h2>
   <div class="tiers4">${[1,2,3,4].map(tc).join("")}</div>
   <h2>Nach Rechtsgebiet <span class="small muted" style="font:400 14px var(--sans)">zum Aufklappen antippen · schwächstes zuerst (Tier 1+2)</span></h2>
-  <section class="panel"><div class="areas">${areaTree(all)}</div>
+  <section class="panel"><div class="areas">${areaTree(statItems())}</div>
     <div class="legend"><span><i style="background:var(--g3)"></i>sicher</span><span><i style="background:var(--g4)"></i>in Arbeit</span><span><i style="background:var(--g1)"></i>Problemkarten</span><span><i style="background:var(--line)"></i>neu</span></div></section>
 `;
 }
