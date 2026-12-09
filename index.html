@@ -2333,18 +2333,25 @@ function faelligPrognose(t){
     const ta = alle.filter(i=>inStat(i) && i.tagesabfrage && (d===0 ? i.tagesabfrage<=t : i.tagesabfrage===day) && taPending(i)).length;
     const erw = d===0 ? 0 : imp;
     fc.push({w, ta, erw, rest:0, n:w+ta+erw}); }
-  // Rückstand: Alles, was bis zum Vortag fällig wurde, bleibt fällig, solange es nicht erledigt ist – er wächst also von Tag zu Tag.
-  // Gerechnet wird mit dem jetzigen Stand; jede erledigte Karte nimmt ihn sofort aus allen künftigen Tagen.
-  { let acc = 0; for(const f of fc){ f.rest = acc; acc += f.n; f.n += f.rest; } }
+  // Überfälliger Stapel: was heute (jetzt) noch offen ist, steht unverändert auf jedem künftigen Tag, solange er nicht abgebaut wird.
+  // Was ein künftiger Tag selbst fällig macht, gilt als an diesem Tag erledigt. Jede erledigte Karte ändert das Bild sofort:
+  // sie verschwindet aus dem Stapel und erscheint an ihrem neuen Fälligkeitstag.
+  // Heute aufteilen: grün/gold = heute fällig, grau = schon vor heute fällig (überfällig)
+  { const W = wdhList().filter(inStat), wAlt = W.filter(i=>{ const p = S.progress.get(i.id); return p && p.due < t; }).length;
+    const taAlt = alle.filter(i=>inStat(i) && i.tagesabfrage && i.tagesabfrage<t && taPending(i)).length, f0 = fc[0];
+    f0.w -= wAlt; f0.ta -= taAlt; f0.rest = wAlt + taAlt; }
+  { const stapel = fc[0].n; for(let d=1; d<fc.length; d++){ fc[d].rest = stapel; fc[d].n += stapel; } }
   return fc;
 }
 function faelligTrend(fc, t){
   const firsts = {}; for(const p of S.progress.values()) if(p.first) firsts[p.first] = (firsts[p.first]||0)+1;
   const wdhAm = d => Math.max(0, (S.log.days[d]||0) - (firsts[d]||0));
   let sum = 0; for(let k=1; k<=14; k++) sum += wdhAm(addDays(t,-k));
-  const r = sum/14, base = fc.map(f=>f.n - f.rest), load = [], wd = d => toDate(addDays(t,d)).toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"});
+  const r = sum/14, base = fc.map((f,d)=>d===0 ? f.n : f.n - f.rest), load = [], wd = d => toDate(addDays(t,d)).toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"});
   let back = 0, frei = -1;
-  base.forEach((b,d)=>{ const l = back + b, cap = d===0 ? Math.max(0, r - wdhAm(t)) : r; load.push(d===0 ? b : l); back = Math.max(0, l - cap); if(frei<0 && d>0 && l<=r) frei = d; });
+  base.forEach((b,d)=>{ const l = back + b, cap = d===0 ? Math.max(0, r - wdhAm(t)) : r; load.push(d===0 ? b : l); back = Math.max(0, l - cap); });
+  // abgebaut = ab diesem Tag bleibt jeder Tag im Rahmen deines Schnitts
+  for(let d=load.length-1; d>=1 && load[d]<=r; d--) frei = d;
   const last = load[load.length-1], z = Math.round;
   const unsicher = fc.some(f=>f.erw) ? ` <span class="small muted">(mit geschätzten Importen)</span>` : "";
   const txt0 = r < 0.5 ? `Für eine Trendlinie fehlen noch Lerntage: In den letzten 14 Tagen gab es keine Wiederholungen.`
@@ -2362,7 +2369,7 @@ function balanceData(fc, tr, t){
   const firsts = {}, firstsStat = {}; for(const [id,p] of S.progress) if(p.first){ firsts[p.first] = (firsts[p.first]||0)+1; const it = S.items.get(id); if(inStat(it) && it.tagesabfrage) firstsStat[p.first] = (firstsStat[p.first]||0)+1; }
   const days = []; for(let k=14; k>=1; k--){ const d = addDays(t,-k), neu = firstsStat[d]||0; days.push({d, neu, wdh:Math.max(0,(S.log.days[d]||0)-(firsts[d]||0))}); }
   const neu = days.reduce((a,x)=>a+x.neu,0)/14, wdh = tr.r, umfang = neu + wdh;
-  const grund = fc.reduce((a,f)=>a+f.n-f.rest,0)/fc.length, noetig = grund + RUECK*neu;
+  const grund = fc.reduce((a,f,d)=>a+(d===0 ? f.n : f.n-f.rest),0)/fc.length, noetig = grund + RUECK*neu;
   const rec = Math.max(0, Math.round((umfang - grund)/(1+RUECK)));
   // Spielraum fürs Pensum: was vom bisherigen Tagesumfang übrig bleibt, nachdem Fälliges, Tagesabfrage und deren Rückläufer bedient sind
   const spiel = Math.max(0, Math.floor((umfang - noetig)/(1+RUECK)));
@@ -2404,7 +2411,7 @@ function forecastChart(fc, tr, t){
   const seg = (d, v0, v1, fill, extra="") => v1>v0 ? `<rect x="${(cx(d)-w/2).toFixed(1)}" y="${y(v1).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(v0)-y(v1)).toFixed(1)}" fill="${fill}" ${extra}/>` : "";
   const R0 = Math.round;
   const bars = fc.map((f,d)=>{ const a = f.w, b = a + f.ta, e = b + (f.erw||0), c = e + f.rest, top = y(c);
-    return `<g><title>${f.rest?R0(f.rest)+" noch offen aus den Vortagen, ":""}${f.w} Wiederholungen, ${f.ta} schon in der Tagesabfrage eingeplant${f.erw?", etwa "+R0(f.erw)+" erwartet aus den geplanten Aufgaben (unsicher)":""}${tr.r>=.5?" · bei deinem Schnitt morgens fällig: "+R0(tr.load[d]):""}</title>
+    return `<g><title>${f.rest?R0(f.rest)+" aus dem überfälligen Stapel, ":""}${f.w} Wiederholungen, ${f.ta} schon in der Tagesabfrage eingeplant${f.erw?", etwa "+R0(f.erw)+" erwartet aus den geplanten Aufgaben (unsicher)":""}${tr.r>=.5?" · bei deinem Schnitt morgens fällig: "+R0(tr.load[d]):""}</title>
       <clipPath id="fcc${d}"><rect x="${(cx(d)-w/2).toFixed(1)}" y="${top.toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0)-top+0.01).toFixed(1)}" rx="6"/></clipPath>
       <g clip-path="url(#fcc${d})">${seg(d,0,a,"var(--moss)")}${seg(d,a,b,"var(--acc)")}${seg(d,b,e,"url(#fcerw)")}${seg(d,e,c,"url(#fchatch)")}</g>
       ${c ? "" : `<rect x="${(cx(d)-w/2).toFixed(1)}" y="${(y(0)-3).toFixed(1)}" width="${w.toFixed(1)}" height="3" rx="1.5" fill="var(--line)"/>`}
@@ -2452,8 +2459,8 @@ function vStats(){
   <section class="panel" style="margin-top:18px"><h3 style="margin-top:0">Fällig in den nächsten 14 Tagen</h3>
     <p style="margin:6px 0 0">${tr.txt}</p>
     ${forecastChart(fc, tr, t)}
-    <div class="legend" style="margin:8px 0 0"><span><i style="background:var(--moss)"></i>Wiederholungen</span><span><i style="background:var(--acc)"></i>schon eingeplant (zum ersten Mal)</span><span><i class="erw-l"></i>erwartet aus „Tagesabfrage heute“ und „Tagesabfrage 16/19/22 Uhr“ – unsicher</span><span><i class="rest-l"></i>Rückstand, wenn nichts erledigt wird</span><span><i style="background:transparent;border:2px dotted var(--acc-ink)"></i>fällig bei deinem Schnitt</span></div>
-    <p class="small muted" style="margin:4px 0 0">Balken: Was an dem Tag fällig wäre, wenn ab jetzt nichts mehr erledigt wird – jede Karte, die du machst, nimmt sie aus allen Tagen heraus. Linie: Was morgens fällig ist, wenn du wie im Schnitt der letzten 14 Tage ${tr.r.toFixed(0)} Wiederholungen am Tag schaffst (Tage ohne Lernen zählen mit, neue Karten aus dem Pensum nicht). Gepunktet und mit „≈“: Karten, die die geplanten Aufgaben erst noch anlegen – geschätzt aus ihrem Schnitt der letzten 14 Tage (${tr.imp.toFixed(0)} am Tag), also unsicher. Ohne Pensum, Fälle und Fallabfrage-Karten. Was du neu lernst, kommt später noch dazu.</p></section>
+    <div class="legend" style="margin:8px 0 0"><span><i style="background:var(--moss)"></i>Wiederholungen</span><span><i style="background:var(--acc)"></i>schon eingeplant (zum ersten Mal)</span><span><i class="erw-l"></i>erwartet aus „Tagesabfrage heute“ und „Tagesabfrage 16/19/22 Uhr“ – unsicher</span><span><i class="rest-l"></i>überfälliger Stapel (falls nicht abgebaut)</span><span><i style="background:transparent;border:2px dotted var(--acc-ink)"></i>fällig bei deinem Schnitt</span></div>
+    <p class="small muted" style="margin:4px 0 0">Balken: Farbig ist, was an dem Tag neu fällig wird (Wiederholungen nach ihrem Datum und neue Karten der Tagesabfrage); grau ist heute, was schon vor heute fällig war; ab morgen steht grau alles darauf, was jetzt noch offen ist, solange du es nicht abbaust. Jede Karte, die du machst, verschwindet aus dem Stapel und taucht an ihrem neuen Fälligkeitstag wieder auf. Linie: Was morgens fällig ist, wenn du wie im Schnitt der letzten 14 Tage ${tr.r.toFixed(0)} Wiederholungen am Tag schaffst (Tage ohne Lernen zählen mit, neue Karten aus dem Pensum nicht). Gepunktet und mit „≈“: Karten, die die geplanten Aufgaben erst noch anlegen – geschätzt aus ihrem Schnitt der letzten 14 Tage (${tr.imp.toFixed(0)} am Tag), also unsicher. Ohne Pensum, Fälle und Fallabfrage-Karten. Was du neu lernst, kommt später noch dazu.</p></section>
   <section class="panel" style="margin-top:18px"><div class="row"><h3 style="margin:0">Fortschritt und Hochrechnung</h3><span class="spacer"></span>
     <span class="legend" style="margin:0"><span><i style="background:var(--acc-ink)"></i>Tier 1+2</span><span><i style="background:var(--moss)"></i>alle Karten</span><span><i style="background:transparent;border:2px dotted var(--ink)"></i>Trend bis zum Examen</span></span></div>
     <p style="margin:6px 0 0">${goalTxt}</p>
