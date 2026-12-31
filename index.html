@@ -189,6 +189,14 @@ kbd{font:600 10px/1 var(--sans);letter-spacing:.02em;border:0;border-radius:4px;
 .chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:var(--paper);cursor:pointer;font-weight:500;user-select:none}
 .chip[aria-pressed="true"]{border-color:var(--tc,var(--ink));background:var(--tc,var(--ink));color:var(--paper)}
 .chip[aria-pressed="true"] .dot{background:var(--paper)}
+.wdhact{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex:none}
+.wdhact>.btn{justify-content:center}
+.wdhsub{display:flex;gap:5px}
+.subbtn{flex:1;border:1px solid color-mix(in srgb,var(--acc) 35%,var(--line));background:color-mix(in srgb,var(--acc-soft) 55%,var(--paper));color:var(--acc-ink);border-radius:14px 18px 12px 16px / 16px 12px 18px 14px;padding:4px 9px;font:600 12.5px/1.25 var(--sans);cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}
+.subbtn+.subbtn{border-radius:18px 14px 16px 12px / 12px 16px 14px 18px}
+.subbtn:hover{border-color:var(--acc);background:var(--acc-soft)}.subbtn span{opacity:.7;font-weight:500;margin-left:2px;font-variant-numeric:tabular-nums}
+.wdhsel{display:grid;gap:6px;padding:10px 0 12px;border-top:1px dashed var(--line)}.wdhsel .cats{margin:0 0 4px}.wdhsel .chip{padding:5px 12px;font-size:14px}
+.chip.k-schwach{--tc:var(--clay)}.chip.k-mittel{--tc:var(--acc-ink)}.chip.k-sicher{--tc:var(--moss)}
 .chip[aria-pressed="false"] .dot{background:var(--tc)}
 .chip .n{font-variant-numeric:tabular-nums;opacity:.75}
 .slider{display:flex;align-items:center;gap:14px;margin:4px 0 6px}
@@ -592,6 +600,13 @@ const S = {
   sb:null, user:null, ai:false, needLogin:false,
 };
 let taHist = false;
+/* Wiederholungen nach Auswahl: Relevanz (Tier) und Können (letzte Bewertung). Auswahl wird in den Einstellungen gemerkt. */
+let wdhSelOpen = false;
+const KOENNEN = {schwach:"Unsicher", mittel:"Mittel", sicher:"Sicher"};
+const KOENNEN_TIP = {schwach:"Zuletzt Nochmal oder Schwer, oder Problemkarte", mittel:"Zuletzt Gut", sicher:"Zuletzt Leicht oder Sehr leicht"};
+function koennenOf(it){ const p = S.progress.get(it.id)||{}; if(p.leech || (p.lastGrade||0)<=2) return "schwach"; return p.lastGrade===3 ? "mittel" : "sicher"; }
+function wdhSel(){ const w = S.settings.wdhSel||{}; return {t: Array.isArray(w.t)&&w.t.length ? w.t : [1,2,3,4], k: Array.isArray(w.k)&&w.k.length ? w.k : ["schwach","mittel","sicher"]}; }
+function wdhSelList(){ const sel = wdhSel(); return wdhList().filter(i=>sel.t.includes(tierOf(i)) && sel.k.includes(koennenOf(i))); }
 let session = null;          // laufende Abfrage
 const chats = new Map();     // Chat-Verlauf je Eintrag (nur in dieser Sitzung)
 const own = new Map();  // Antworten „in eigenen Worten“ der laufenden Abfrage
@@ -965,6 +980,18 @@ function linksOf(id){
   for(const o of S.items.values()) if((o.links||[]).includes(id)) out.add(o.id);
   out.delete(id); return [...out].map(x=>S.items.get(x)).filter(Boolean);
 }
+/* Normvergleich für „Zur selben Norm“: nur Gesetz + Paragraf/Artikel (§ 34 I 1 BauGB = § 34 BauGB; Abs., Satz, Nr., Alt. werden ignoriert).
+   Bei Normketten („Art. 140 GG i.V.m. Art. 137 WRV“) zählt jede genannte Norm. */
+function normKeys(n){
+  const out = [], re = /(§§?|Art\.?)\s*(\d+[a-z]?)\b([^§]*?)(?=(§|Art\.|$))/g; let m;
+  const txt = String(n||"").replace(/ /g," ");
+  while((m = re.exec(txt))){ const law = (m[3].split(/[\s,;()]+/).map(w=>w.replace(/[.:]+$/,"")).find(w=>/^[A-ZÄÖÜ][A-Za-zÄÖÜäöü]*[A-ZÄÖÜ]$/.test(w) && !/^[IVXL]+$/.test(w)));
+    if(!law) continue; const pre = m[1].startsWith("Art") ? "Art. " : "§ ";
+    out.push(pre+m[2]+" "+law);
+    if(m[1]==="§§") for(const x of m[3].matchAll(/,\s*(?:§\s*|Art\.\s*)?(\d+[a-z]?)\b/g)) out.push(pre+x[1]+" "+law); }
+  return out;
+}
+function normKeyIndex(){ const m = new Map(); for(const it of S.items.values()) for(const k of new Set((it.norms||[]).flatMap(normKeys))){ if(!m.has(k)) m.set(k,[]); m.get(k).push(it); } return m; }
 function normIndex(){
   const m = new Map();
   for(const it of S.items.values()) for(const n of (it.norms||[])){ const k = n.trim(); if(!k) continue; if(!m.has(k)) m.set(k,[]); m.get(k).push(it); }
@@ -1352,7 +1379,8 @@ function vAktuell(){
     return `<div class="zrow"><div><div class="t">${d===today()?"Heute":d===addDays(today(),-1)?"Gestern":toDate(d).toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"})}</div><div class="s">${c} ${c===1?"Karte":"Karten"}${taNew(d)?", "+taNew(d)+" noch nie gelernt":""}</div></div><span class="spacer"></span>${(()=>{ const ps = pendSess(); return ps && ps.kind==="tages" && ps.key===d; })() ? resBtn(pendSess()) : o ? `<button class="btn st-open" data-act="tagesabfrage" data-d="${esc(d)}" title="${o} von ${c} noch nicht abgefragt">Abfragen <span class="stn">${o}</span></button>` : `<button class="btn st-done" data-act="tagesabfrage" data-d="${esc(d)}" title="Alle Karten dieser Tagesabfrage sind abgefragt">✓ Erledigt</button>`}</div>`; };
   const taShown = taHist ? taDates : taDates.slice(0,3);
   const wps = (()=>{ const ps = pendSess(); return ps && ps.kind==="tages" && ps.key===WDH_KEY() ? ps : null; })();
-  const wdhRow = `<div class="zrow"><div><div class="t">Wiederholungen</div><div class="s">${wdh.length ? wdh.length+" fällige "+(wdh.length===1?"Karte":"Karten")+", schon einmal gelernt" : "Heute nichts mehr fällig"}</div></div><span class="spacer"></span>${wps ? resBtn(wps) : wdh.length ? `<button class="btn st-open" data-act="wdh" title="Alle fälligen Wiederholungen">Abfragen <span class="stn">${wdh.length}</span></button>` : `<button class="btn st-done" disabled>✓ Erledigt</button>`}</div>`;
+  const wdhRow = `<div class="zrow"><div><div class="t">Wiederholungen</div><div class="s">${wdh.length ? wdh.length+" fällige "+(wdh.length===1?"Karte":"Karten")+", schon einmal gelernt" : "Heute nichts mehr fällig"}</div></div><span class="spacer"></span>${wps ? resBtn(wps) : wdh.length ? (()=>{ const nR = wdh.filter(i=>tierOf(i)<=2).length, nK = wdh.filter(i=>koennenOf(i)==="schwach").length;
+      return `<div class="wdhact"><button class="btn st-open" data-act="wdh" title="Alle fälligen Wiederholungen">Abfragen <span class="stn">${wdh.length}</span></button>${nR||nK?`<div class="wdhsub">${nR?`<button class="subbtn" data-act="wdhsub" data-m="rel" title="Nur fällige Karten aus Tier 1 und 2">Wichtigste <span>${nR}</span></button>`:""}${nK?`<button class="subbtn" data-act="wdhsub" data-m="kon" title="Nur fällige Karten, die du zuletzt mit Nochmal oder Schwer bewertet hast, und Problemkarten">Unsichere <span>${nK}</span></button>`:""}</div>`:""}</div>`; })() : `<button class="btn st-done" disabled>✓ Erledigt</button>`}</div>`;
   const tages = `<section class="zone z-tages">
     <header>${ILL.tages()}<div><h2>Tagesabfrage</h2></div></header>
     <div class="zlist">${wdhRow}${taShown.map(taRow).join("")}
@@ -1396,6 +1424,16 @@ function vAktuell(){
     ${leech?`<div class="hint">${ILL.idee()}<span><b>${leech} Problemkarte${leech>1?"n":""}:</b> <a href="#problemkarten" class="linkbtn">Ansehen</a></span></div>`:""}
     ${fixes?`<div class="hint">${ILL.idee()}<span><b>${fixes} Korrekturvorschl${fixes>1?"äge":"ag"}</b> offen. <a class="linkbtn" href="#bibliothek" data-act="fixfilter">Alle zeigen</a></span></div>`:""}
     <div class="zones">${pensum}${tages}${fall}</div>`;
+}
+function wdhSelPanel(wdh){
+  const sel = wdhSel(), nT = t => wdh.filter(i=>tierOf(i)===t && sel.k.includes(koennenOf(i))).length, nK = k => wdh.filter(i=>koennenOf(i)===k && sel.t.includes(tierOf(i))).length, n = wdhSelList().length;
+  return `<div class="wdhsel">
+    <div class="small muted">Relevanz</div>
+    <div class="cats">${[1,2,3,4].map(t=>`<button class="chip" data-act="wdhselt" data-t="${t}" aria-pressed="${sel.t.includes(t)}" title="${TIER_TXT[t]}">T${t} <span class="n">${nT(t)}</span></button>`).join("")}</div>
+    <div class="small muted">Können</div>
+    <div class="cats">${Object.entries(KOENNEN).map(([k,l])=>`<button class="chip k-${k}" data-act="wdhselk" data-k="${k}" aria-pressed="${sel.k.includes(k)}" title="${KOENNEN_TIP[k]}">${l} <span class="n">${nK(k)}</span></button>`).join("")}</div>
+    <div class="row"><button class="btn st-open" data-act="wdhauswahl" ${n?"":"disabled"}>Auswahl abfragen <span class="stn">${n}</span></button><span class="small muted">Der Rest bleibt in „Wiederholungen“ fällig.</span></div>
+  </div>`;
 }
 /* To-do-Themen: freie Liste in „Aktuell“, gespeichert in den Einstellungen (Konto) */
 function todoZone(){
@@ -1917,7 +1955,7 @@ function bibBody(){
   const list = bibList();
   if(fold(searchQ).trim()) return searchHtml(list);
   list.sort(bib.sort==="rel" ? (a,b)=>tierOf(a)-tierOf(b)||titleOf(a).localeCompare(titleOf(b),"de") : bib.sort==="due" ? (a,b)=>((S.progress.get(a.id)||{}).due||"0").localeCompare((S.progress.get(b.id)||{}).due||"0") : (a,b)=>titleOf(a).localeCompare(titleOf(b),"de"));
-  const extra = `<div style="margin:12px 0 4px"><button class="linkbtn small" data-act="bibextra">${bibExtra?"Schlagwörter und Normen ausblenden":"Schlagwörter und Normen anzeigen"}</button></div>${bibExtra?`<div class="panel" style="margin-bottom:16px">${tagCloud()}<h3>Normen</h3>${normOverview()}</div>`:""}`;
+  const extra = `<div style="margin-top:12px"></div>`;
   return extra + (bib.cat==="notizen" ? bibNotiz(new Set(list.map(i=>i.id))) : bib.cat.startsWith("reihe:") ? bibReihe(bib.cat.slice(6), new Set(list.map(i=>i.id)), []) : list.length ? `<div class="list">${list.slice(0,400).map(i=>itemRow(i)).join("")}</div>${list.length>400?`<p class="small muted">Die ersten 400 von ${list.length} angezeigt. Grenze die Auswahl mit den Filtern ein oder such oben.</p>`:""}` : `<div class="panel empty">Keine Einträge für diese Auswahl.</div>`);
 }
 function vBib(){
@@ -1944,7 +1982,8 @@ function vDetail(id){
   if(!it) return `<h1>Eintrag nicht gefunden</h1><p class="sub">Er wurde gelöscht oder der Link ist veraltet.</p><a class="btn" href="#bibliothek">Zur Bibliothek</a>`;
   const p = S.progress.get(id);
   const linked = linksOf(id);
-  const sameNorm = [...new Map((it.norms||[]).flatMap(n=>(normIndex().get(n.trim())||[])).filter(o=>o.id!==id && !linked.includes(o)).map(o=>[o.id,o])).values()];
+  const nki = normKeyIndex(), keys = [...new Set((it.norms||[]).flatMap(normKeys))];
+  const sameNorm = [...new Map([...(it.norms||[]).flatMap(n=>(normIndex().get(n.trim())||[])), ...keys.flatMap(k=>nki.get(k)||[])].filter(o=>o.id!==id && !linked.includes(o)).map(o=>[o.id,o])).values()];
   return `<div class="crumbs"><a href="#bibliothek">Bibliothek</a> / ${TYPES[it.type]}${session && session.idx<session.ids.length?` <button class="btn small" style="margin-left:10px;padding:4px 12px" data-act="tosession">← Zurück zur Abfrage</button>`:""}</div>
   <div class="detail">
     <div>
@@ -2565,6 +2604,15 @@ document.addEventListener("click", async e=>{
   else if(a==="exmove"){ if(session && session.wrong){ const t = today(); for(const id of session.wrong){ const it = S.items.get(id); if(it){ const n = Object.assign({}, it, {tagesabfrage:t}); await putItem(n); } } session.moved = true; toast(session.wrong.size+" Karten in die Tagesabfrage übernommen"); render(); } }
   else if(a==="lpool"){ leechPool = b.dataset.t; render(); }
   else if(a==="fallwdh"){ const l = fallWdhList(); if(!l.length){ toast("Keine fälligen Fallabfrage-Karten."); return; } startSession(l.map(i=>i.id), {label:"Fallabfrage-Karten", kind:"tages", key:FWDH_KEY()}); }
+  else if(a==="wdhsub"){ const rel = b.dataset.m==="rel", l = wdhList().filter(i=> rel ? tierOf(i)<=2 : koennenOf(i)==="schwach");
+    if(!l.length){ toast("Keine passenden Karten fällig."); return; }
+    startSession(l.map(i=>i.id), {label: rel ? "Wiederholungen: Wichtigste (T1+2)" : "Wiederholungen: Unsichere", kind:"tages", key:WDH_KEY()}); }
+  else if(a==="wdhsel"){ wdhSelOpen = !wdhSelOpen; render(); }
+  else if(a==="wdhselt" || a==="wdhselk"){ const sel = wdhSel(), key = a==="wdhselt" ? "t" : "k", v = a==="wdhselt" ? Number(b.dataset.t) : b.dataset.k;
+    let l = sel[key].includes(v) ? sel[key].filter(x=>x!==v) : [...sel[key], v]; if(!l.length) l = [v];
+    S.settings.wdhSel = Object.assign({}, sel, {[key]: l}); saveSettings(); render(); }
+  else if(a==="wdhauswahl"){ const l = wdhSelList(); if(!l.length){ toast("Keine Karten in dieser Auswahl."); return; } const sel = wdhSel();
+    startSession(l.map(i=>i.id), {label:"Wiederholungen ("+sel.t.map(t=>"T"+t).join(", ")+" · "+sel.k.map(k=>KOENNEN[k]).join(", ")+")", kind:"tages", key:WDH_KEY()}); }
   else if(a==="wdh"){ const l = wdhList(); if(!l.length){ toast("Keine fälligen Wiederholungen."); return; } startSession(l.map(i=>i.id), {label:"Wiederholungen", kind:"tages", key:WDH_KEY()}); }
   else if(a==="todo-add"){ addTodo(); }
   else if(a==="todo-t"){ const t = (S.settings.todo||[]).find(x=>x.id===id); if(t){ t.done = !t.done; saveSettings(); render(); } }
